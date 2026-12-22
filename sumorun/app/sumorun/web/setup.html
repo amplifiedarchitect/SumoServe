@@ -1,0 +1,180 @@
+<!doctype html>
+<!-- SumoServe: the first start's page. Copyright Efficiency Solutions LLC. PolyForm Shield License 1.0.0. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setting up SumoServe</title>
+<link rel="icon" href="web/sumorun-icon.png" type="image/png">
+<link rel="stylesheet" href="web/tokens.css">
+<link rel="stylesheet" href="web/components.css">
+<link rel="stylesheet" href="web/sumorun.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("sumoserve.theme") || "dark"; } catch (e) {}</script>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--st-bg);color:var(--st-ink);font-family:var(--st-font)}
+  .wrap{width:min(620px,92vw)}
+  .brand{display:flex;align-items:center;gap:14px;margin-bottom:var(--st-s-6)}
+  .brand img{width:64px;height:64px;object-fit:contain}
+  .brand h1{margin:0;font-size:28px} .brand p{margin:2px 0 0;color:var(--st-ink-muted)}
+  .card{padding:var(--st-s-6) var(--st-s-8);border-radius:var(--st-r-lg);background:var(--st-surface);border:1px solid var(--st-line);box-shadow:var(--st-sh-pop)}
+  .choice{display:grid;gap:10px;margin:var(--st-s-4) 0}
+  .opt{display:flex;gap:12px;padding:14px;border:1px solid var(--st-line);border-radius:12px;cursor:pointer;align-items:flex-start}
+  .opt:has(input:checked){border-color:var(--st-accent);background:var(--st-accent-tint)}
+  .opt input{margin-top:3px;accent-color:var(--st-accent)}
+  .opt b{display:block} .opt span{color:var(--st-ink-muted);font-size:var(--st-fs-sm)}
+  .opt .st-input{margin-top:8px;width:100%;box-sizing:border-box;height:36px}
+  .opt .pick{display:flex;gap:8px;margin-top:8px}
+  .opt .pick .st-input{margin-top:0;flex:1;min-width:0}
+  .opt .pick .st-btn{height:36px;padding:0 14px;font-size:var(--st-fs-sm);flex:none}
+  .err{margin-top:var(--st-s-4);padding:12px 14px;border-radius:10px;background:var(--st-danger-tint);color:var(--st-danger-text)}
+  .model{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--st-line-soft);border-bottom:1px solid var(--st-line-soft);margin-top:var(--st-s-3);font-size:var(--st-fs-sm)}
+  .model b{font-size:var(--st-fs-md)}
+  .foot{display:flex;justify-content:flex-end;gap:var(--st-s-2);margin-top:var(--st-s-4)}
+  .tail{font:var(--st-fs-xs)/1.5 ui-monospace,Consolas,monospace;background:var(--st-surface-2,rgba(255,255,255,.04));
+    border:1px solid var(--st-line,rgba(255,255,255,.08));border-radius:8px;padding:10px 12px;margin:12px 0 6px;
+    white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+  .hw{font-size:var(--st-fs-xs);color:var(--st-ink-muted);margin-top:var(--st-s-3)}
+  .muted{color:var(--st-ink-muted)} .small{font-size:var(--st-fs-xs)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="web/sumorun-mark.png" alt=""><div><h1 id="title">Setting up SumoServe</h1>
+    <p id="sub">The assistant's model, on your PC. One-time setup.</p></div></div>
+  <div class="card">
+    <ol class="sr-steps" id="steps"></ol>
+    <div class="st-progress" id="prog"><div class="st-progress__bar" id="bar" style="width:0%"></div></div>
+    <p class="muted small" id="detail" style="margin:10px 0 0">&nbsp;</p>
+    <div id="ask" hidden>
+      <div class="model" id="model"></div>
+      <div class="choice">
+        <label class="opt"><input type="radio" name="src" value="download" checked><div><b>Download the model</b>
+          <span id="dl-size">From Hugging Face, checked file by file. Interrupted downloads resume automatically.</span>
+          <div class="pick"><input class="st-input" id="dl-dir" type="text" spellcheck="false" aria-label="Download to this folder">
+            <button class="st-btn st-btn--secondary browse" type="button" data-for="dl-dir" data-src="download"
+              data-title="Download the model to this folder">Browse...</button></div></div></label>
+        <label class="opt"><input type="radio" name="src" value="folder"><div><b>I already have the model files</b>
+          <span>Select the folder that contains them. SumoServe verifies each file and leaves it in place.</span>
+          <div class="pick"><input class="st-input" id="folder" type="text" placeholder="D:\models\Qwen4-35B-A3B" spellcheck="false" aria-label="Folder with the model files">
+            <button class="st-btn st-btn--secondary browse" type="button" data-for="folder" data-src="folder"
+              data-title="Select the folder that contains the model files">Browse...</button></div></div></label>
+      </div>
+      <div class="foot"><button class="st-btn st-btn--primary" id="go" type="button">Continue</button></div>
+    </div>
+    <div class="err" id="err" hidden></div>
+    <div id="failed" hidden>
+      <pre class="tail" id="tail"></pre>
+      <p class="muted small" id="logpath"></p>
+      <div class="foot"><button class="st-btn st-btn--secondary" id="reset" type="button" title="Restores the default model, memory and server settings. The port, network access and API key are kept.">Reset settings and try again</button>
+        <button class="st-btn st-btn--primary" id="retry" type="button">Try again</button></div>
+    </div>
+    <div class="hw" id="hw"></div>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let asked = false, shownFail = null;
+async function tick() {
+  let s;
+  try { const r = await fetch("setup/status", {cache: "no-store"}); if (!r.ok) throw new Error(`HTTP ${r.status}`); s = await r.json(); }
+  catch (e) {                                  // setup ended and the server took over the port: load the real page
+    try { const h = await (await fetch("health", {cache: "no-store"})).json(); if (!h.setup) { location.replace("/"); return; } } catch (e2) {}
+    return setTimeout(tick, 1000);
+  }
+  const failed = s.failed;
+  $("failed").hidden = !failed;
+  for (const id of ["steps", "prog", "detail"]) $(id).hidden = !!failed;
+  $("title").textContent = failed ? "SumoServe could not start" : "Setting up SumoServe";
+  $("sub").textContent = failed ? "The server stopped repeatedly. See the log below for details." : "The assistant's model, on your PC. One-time setup.";
+  if (failed) {
+    if (failed.at !== shownFail) {
+      shownFail = failed.at;
+      $("retry").disabled = $("reset").disabled = false;
+      $("retry").textContent = "Try again";
+      $("reset").textContent = "Reset settings and try again";
+    }
+    $("err").hidden = false;
+    $("err").textContent = failed.message;
+    $("tail").textContent = (failed.tail || []).join("\n") || "(no log entries)";
+    $("logpath").textContent = `Full log: ${failed.log}`;
+    $("ask").hidden = true;
+    return setTimeout(tick, 1500);
+  }
+  $("steps").innerHTML = s.steps.map((t, i) => `<li data-s="${s.error && i === s.step ? "fail" : i < s.step || (s.done && i === s.step) ? "done" : i === s.step ? "now" : ""}">${esc(t)}</li>`).join("");
+  $("bar").style.width = `${Math.round(s.pct || 0)}%`;
+  $("detail").textContent = s.detail || "\u00a0";
+  $("err").hidden = !s.error;
+  $("err").textContent = s.error || "";
+  if (s.model) {
+    $("model").innerHTML = `<div><b>${esc(s.model.title)}</b> <span class="muted">${esc(s.model.quant)}</span><br><span class="muted">${esc(s.model.description)}</span></div>` +
+      `<div style="text-align:right;white-space:nowrap"><b>${esc(s.model.download_gb)} GB</b><br><span class="muted">+ ${esc(s.model.prepared_gb)} GB prepared</span></div>`;
+  }
+  if (s.hardware) {
+    const g = (s.hardware.gpus || [])[0];
+    $("hw").textContent = [g ? `${g.name}, ${g.vram_gib} GB` : "no NVIDIA card found", `${s.hardware.ram.total_gib} GB RAM`,
+      s.hardware.disk_free_gib != null ? `${s.hardware.disk_free_gib} GB free on the disk` : ""].filter(Boolean).join(" · ");
+  }
+  const needAsk = s.needs === "model" || (s.error && s.step <= 2 && !s.error.startsWith("Your PC"));
+  $("ask").hidden = !needAsk;
+  if (needAsk && !asked) {
+    asked = true;
+    $("dl-dir").value = s.choice.model_dir || "";
+    $("folder").value = s.choice.folder || "";
+    if (s.choice.source === "folder") document.querySelector('input[value="folder"]').checked = true;
+  }
+  if (s.done) {                                 // the server starts on this port: wait for it, then load the page
+    $("detail").textContent = "Starting SumoServe…";
+    return waitServer();
+  }
+  setTimeout(tick, 800);
+}
+async function waitServer() {
+  for (;;) {
+    try { const h = await (await fetch("health", {cache: "no-store"})).json(); if (!h.setup) { location.replace("/"); return; } } catch (e) {}
+    await new Promise((r) => setTimeout(r, 800));
+  }
+}
+async function retry(reset) {
+  $("retry").disabled = $("reset").disabled = true;
+  $(reset ? "reset" : "retry").textContent = "Starting…";
+  try { await fetch("setup/retry", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({reset})}); } catch (e) {}
+  setTimeout(tick, 1500);
+}
+// Browse...: Windows' own Select Folder dialog, opened by SumoServe on this PC (a page cannot read a full folder path)
+for (const b of document.querySelectorAll(".browse")) {
+  b.onclick = async (ev) => {
+    ev.preventDefault();                       // inside a <label>: the click must not land on the text box first
+    const box = $(b.dataset.for);
+    document.querySelector(`input[name="src"][value="${b.dataset.src}"]`).checked = true;
+    b.disabled = true;
+    $("err").hidden = true;
+    try {
+      const r = await fetch("setup/pick-folder", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({start: box.value || box.placeholder, title: b.dataset.title})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((j.error || {}).message || `HTTP ${r.status}`);
+      if (j.path) box.value = j.path;
+    } catch (e) {
+      $("err").hidden = false;
+      $("err").textContent = `The folder dialog could not be opened (${e.message}). Enter the folder path instead.`;
+    } finally {
+      b.disabled = false;
+    }
+  };
+}
+$("retry").onclick = () => retry(false);
+$("reset").onclick = () => retry(true);
+$("go").onclick = async () => {
+  const src = document.querySelector('input[name="src"]:checked').value;
+  const r = await fetch("setup/start", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({source: src, folder: $("folder").value, model_dir: $("dl-dir").value})});
+  if (!r.ok) { const b = await r.json().catch(() => ({})); $("err").hidden = false; $("err").textContent = (b.error || {}).message || `HTTP ${r.status}`; return; }
+  asked = false;
+  $("ask").hidden = true;
+};
+tick();
+</script>
+</body>
+</html>

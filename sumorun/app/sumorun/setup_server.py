@@ -1,0 +1,122 @@
+# Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
+"""The page of the first start, on SumoServe's own port while the server cannot run yet: it shows the PC check, asks
+where the model comes from when the installer did not say, and shows the files being checked and prepared. When
+setup is done the host stops this and starts the server on the same port; the page then loads the real one.
+
+    GET  /                the setup page          GET /health   {"service": "sumo-run", "setup": true}
+    GET  /setup/status    the progress           POST /setup/start {"source": "folder"|"download", "folder": ...}
+    POST /setup/retry     after the server kept stopping: start it again (the failure page's Try again);
+                          {"reset": true} first puts the server's settings back to their defaults
+    POST /setup/pick-folder  {"start": folder, "title": ...}: Windows' Select Folder dialog on this PC (the page's
+                          Browse buttons) -> {"path": folder} or {"path": null} when cancelled; 409 while one is open
+    GET  /web/...         the server's own styles, fonts and pictures (read-only)
+"""
+import json
+import mimetypes
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import SERVICE, __version__, folder_dialog, paths, settings
+
+HERE = Path(__file__).resolve().parent
+WEB = paths.SERVER_DIR / "serve" / "web"
+
+
+def _handler(setup, on_retry=None):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body: bytes, ctype="application/json"):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code, obj):
+            self._send(code, json.dumps(obj).encode())
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path in ("/", "/index.html"):
+                return self._send(200, (HERE / "web" / "setup.html").read_bytes(), "text/html; charset=utf-8")
+            if path in ("/health", "/api/health"):
+                return self._json(200, {"status": "setup", "service": SERVICE, "setup": True, "loaded": False})
+            if path == "/setup/status":
+                snap = setup.snapshot()
+                info = settings.setup_info()
+                snap["choice"] = {"source": info.get("model_source"), "folder": info.get("model_folder") or "",
+                                  "model_dir": info.get("model_dir") or str(paths.DATA_DIR / "models")}
+                snap["version"] = __version__
+                return self._json(200, snap)
+            if path.startswith(("/web/", "/fonts/")):                # the page's files and its font (tokens.css: ../fonts/)
+                f = (WEB / path[1:].split("/", 1)[1]).resolve() if path.startswith("/web/") else (WEB / path[1:]).resolve()
+                if WEB.resolve() in f.parents and f.is_file():
+                    return self._send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+            self._json(404, {"error": {"message": "not found"}})
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if n else b""
+            origin = (self.headers.get("Origin") or "").rstrip("/")
+            if origin and origin.split("://", 1)[-1] != self.headers.get("Host", ""):
+                return self._json(403, {"error": {"message": "only from SumoServe's own page"}})
+            if not self.headers.get("Content-Type", "").startswith("application/json"):
+                return self._json(415, {"error": {"message": "send application/json"}})
+            if self.path.split("?")[0] == "/setup/start":
+                try:
+                    req = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json(400, {"error": {"message": "bad JSON"}})
+                src = req.get("source")
+                if src not in ("folder", "download", None):
+                    return self._json(400, {"error": {"message": "source: folder or download"}})
+                if src == "folder" and not str(req.get("folder") or "").strip():
+                    return self._json(400, {"error": {"message": "Enter the folder that contains the model files."}})
+                kw = {"source": src, "folder": str(req.get("folder") or "").strip().strip('"')} if src else {}
+                if src == "download" and req.get("model_dir"):
+                    kw["model_dir"] = str(req["model_dir"]).strip().strip('"')
+                setup.start(**kw)
+                return self._json(202, {"started": True})
+            if self.path.split("?")[0] == "/setup/pick-folder":
+                try:
+                    req = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json(400, {"error": {"message": "bad JSON"}})
+                title = str(req.get("title") or "Choose a folder")[:120]
+                try:
+                    chosen = folder_dialog.pick(title, str(req.get("start") or ""))
+                except RuntimeError:
+                    return self._json(409, {"error": {"message": "A folder dialog is already open."}})
+                except OSError as e:
+                    return self._json(500, {"error": {"message": str(e)}})
+                return self._json(200, {"path": chosen})
+            if self.path.split("?")[0] == "/setup/retry" and on_retry is not None:
+                try:
+                    reset = bool(json.loads(body or b"{}").get("reset"))
+                except (ValueError, AttributeError):
+                    reset = False
+                if reset:
+                    settings.reset_server_settings()
+                self._json(202, {"retrying": True, "reset": reset})
+                on_retry()
+                return
+            self._json(404, {"error": {"message": "not found"}})
+    return H
+
+
+def start(port: int, setup, on_retry=None) -> ThreadingHTTPServer:
+    srv = ThreadingHTTPServer(("127.0.0.1", port), _handler(setup, on_retry))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True, name="sumorun-setup-page").start()
+    return srv
+
+
+def stop(srv) -> None:
+    if srv is not None:
+        srv.shutdown()
+        srv.server_close()

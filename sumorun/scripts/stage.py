@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Assemble the installable folder `build/dist/SumoServe/` from what the builds made.
+
+    python3 sumorun/scripts/stage.py            (from the repo root, in WSL or on Windows)
+
+Layout (sumorun/app/sumorun/paths.py reads the same):
+    SumoServe.exe                 the launcher (build/launcher)
+    runtime/                     Python 3.12 (build/runtime, slimmed); python.exe copied as sumoserve-server.exe
+    app/                         the host: sumorun_main.py + the sumorun package
+    server/                      the server tree, a mirror of terminal/: what serve/server.py, the setup's three
+                                 tools and qwen4_family import (followed through the code), all of serve/ but its
+                                 tests, and data/
+    engine/                      sumoserve.exe as sumoserve-engine.exe (Qwen4), engine-fn's as sumoserve-engine-fn.exe
+                                 (Qwen3.8-Flash-Next), sumoserve-vision.exe as sumoserve-vision.exe, and the
+                                 CUDA libraries the engine imports (read from its import table)
+    engine-cuda12/               the engine for older cards (GTX 10 series, Volta: build/engine-cuda12, CUDA 12.9) as
+                                 sumoserve-engine.exe and its CUDA 12 libraries; the app runs it when no card is RTX 20
+                                 or newer (hardware.engine_for)
+    assets/                      icon, tray picture, page marks
+    licenses/                    our license, the engine's MIT license and its parts' notices, NVIDIA's, Python's, each
+                                 Python package's
+
+Also writes build/dist/manifest.json (every file, size, SHA-256) for the release scan.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+TERM = REPO / "terminal"
+BUILD = REPO / "build"
+DIST_ROOT = BUILD / "dist"
+DIST = DIST_ROOT / "SumoServe"
+ASSET_BUILD = REPO / "sumorun" / "assets" / "build"
+
+
+def _cuda_bin() -> Path:
+    for p in (os.environ.get("SUMORUN_CUDA_BIN"), REPO.parent / "sumo-serve-tools/cuda13/bin/x64", r"D:\sumo-serve-tools\cuda13\bin\x64"):
+        if p and Path(p).is_dir():
+            return Path(p)
+    sys.exit("stage: CUDA bin folder not found (set SUMORUN_CUDA_BIN)")
+
+
+def _cuda12_bin() -> Path:
+    for p in (os.environ.get("SUMORUN_CUDA12_BIN"), REPO.parent / "sumo-serve-tools/cuda12/bin", r"D:\sumo-serve-tools\cuda12\bin"):
+        if p and Path(p).is_dir():
+            return Path(p)
+    sys.exit("stage: CUDA 12 bin folder not found (set SUMORUN_CUDA12_BIN)")
+
+
+LAUNCHER = BUILD / "launcher" / "SumoServe.exe"
+RUNTIME = BUILD / "runtime"
+ENGINE = BUILD / "engine" / "sumoserve.exe"
+ENGINE12 = BUILD / "engine-cuda12" / "sumoserve.exe"
+ENGINE_FN = BUILD / "engine-fn" / "sumoserve.exe"      # Qwen3.8-Flash-Next's engine (its own compiled model shape)
+# Inkling-2-Mini's own program, from the Flash-Next trees (engine_build.bat build fn / build fn12)
+ENGINE_INK = BUILD / "engine-fn" / "src" / "inkling2" / "sumoserve-inkling.exe"
+ENGINE12_INK = BUILD / "engine-fn-cuda12" / "src" / "inkling2" / "sumoserve-inkling.exe"
+VISION = BUILD / "vision" / "bin" / "sumoserve-vision.exe"
+
+# the server's entry files; everything they import comes with them
+SERVER_ROOTS = ["serve/server.py", "serve/sumorun_routes.py", "sumoserve_control/qwen4_family.py",
+                "tools/qwen4_split_gguf.py", "tools/iq_pack.py", "tools/qwen4_mtp_rt.py",
+                "sumoserve_control/inkling_family.py", "tools/inkling_tokenizer.py"]
+RUNTIME_DROP_DIRS = {"Scripts", "include", "libs"}                     # at the runtime's top
+STDLIB_DROP = {"ensurepip", "lib2to3", "idlelib", "tkinter", "turtledemo", "test", "unittest/test"}
+SITE_DROP = re.compile(r"^(pip|pip-.*\.dist-info|setuptools.*|_distutils_hack|distutils-precedence\.pth|wheel.*)$")
+SKIP_NAMES = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+
+def fail(msg: str) -> None:
+    sys.exit(f"stage: {msg}")
+
+
+def copytree(src: Path, dst: Path, skip=lambda p: False) -> None:
+    for root, dirs, files in os.walk(src):
+        r = Path(root)
+        dirs[:] = [d for d in dirs if d not in SKIP_NAMES and not skip(r / d)]
+        for f in files:
+            s = r / f
+            if skip(s) or f.endswith((".pyc", ".pyo")):
+                continue
+            d = dst / s.relative_to(src)
+            d.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(s, d)
+
+
+# ---------- the server's import closure ----------
+
+def _module_files(base: Path, dotted: str) -> list[Path]:
+    """The files that importing `dotted` from sys.path entry `base` runs (package __init__s included)."""
+    parts = dotted.split(".") if dotted else []
+    out = []
+    for i in range(1, len(parts) + 1):
+        pkg = base.joinpath(*parts[:i])
+        if (pkg / "__init__.py").is_file():
+            out.append(pkg / "__init__.py")
+    if parts:
+        f = base.joinpath(*parts[:-1], parts[-1] + ".py")
+        if f.is_file():
+            out.append(f)
+    return out
+
+
+TOOL_STR = [re.compile(r"""["']tools/(\w+\.py)["']"""), re.compile(r""""tools"\s*/\s*"(\w+\.py)\"""")]
+
+
+def server_closure() -> set[Path]:
+    seen: set[Path] = set()
+    todo = [TERM / r for r in SERVER_ROOTS]
+    for t in todo:
+        if not t.is_file():
+            fail(f"missing server file {t}")
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        src = f.read_text(encoding="utf-8", errors="replace")
+        try:
+            tree = ast.parse(src, filename=str(f))
+        except SyntaxError as e:
+            fail(f"cannot parse {f}: {e}")
+        # a script run directly has its own folder on sys.path; the server tree root is always on it
+        bases = [TERM, f.parent]
+        found: list[Path] = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    for b in bases:
+                        found += _module_files(b, a.name)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level:
+                    base = f.parent
+                    for _ in range(node.level - 1):
+                        base = base.parent
+                    mod = node.module or ""
+                    found += _module_files(base, mod)
+                    for a in node.names:                       # from . import x  -> x may be a module
+                        found += _module_files(base, ".".join(p for p in (mod, a.name) if p))
+                else:
+                    for b in bases:
+                        found += _module_files(b, node.module)
+                        for a in node.names:
+                            found += _module_files(b, f"{node.module}.{a.name}")
+            elif (isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "import_module"
+                  and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+                for b in bases:
+                    found += _module_files(b, node.args[0].value)
+        for rx in TOOL_STR:                                    # tools the code starts as programs
+            for name in rx.findall(src):
+                p = TERM / "tools" / name
+                if p.is_file():
+                    found.append(p)
+        todo += [p for p in found if p not in seen]
+    return seen
+
+
+def stage_server(dst: Path) -> int:
+    files = server_closure()
+    serve = TERM / "serve"
+    for p in serve.rglob("*"):                                 # all of serve/ but its tests
+        rel = p.relative_to(serve)
+        if p.is_dir() or any(x in SKIP_NAMES for x in rel.parts):
+            continue
+        if rel.parts[0] == "fixtures" or p.name.startswith("test_") or p.name in {"conftest.py", "mcp_fake_server.py"}:
+            continue
+        if p.suffix in (".pyc", ".pyo"):
+            continue
+        files.add(p)
+    for p in (TERM / "data").rglob("*"):
+        if p.is_file() and not any(x in SKIP_NAMES for x in p.parts):
+            files.add(p)
+    for p in sorted(files):
+        if p.name.startswith("test_") and p.parent.name != "serve":
+            continue
+        d = dst / p.relative_to(TERM)
+        d.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, d)
+    return len(files)
+
+
+# ---------- the engine and its libraries ----------
+
+def pe_imports(path: Path) -> list[str]:
+    """DLL names in a PE file's import table (normal imports)."""
+    b = path.read_bytes()
+    pe = struct.unpack_from("<I", b, 0x3C)[0]
+    if b[pe:pe + 4] != b"PE\0\0":
+        fail(f"{path} is not a PE file")
+    nsec = struct.unpack_from("<H", b, pe + 6)[0]
+    optsz = struct.unpack_from("<H", b, pe + 20)[0]
+    opt = pe + 24
+    magic = struct.unpack_from("<H", b, opt)[0]
+    dd = opt + (112 if magic == 0x20B else 96)
+    imp_rva = struct.unpack_from("<I", b, dd + 8)[0]
+    secs = []
+    for i in range(nsec):
+        s = opt + optsz + 40 * i
+        vsize, va, rawsize, rawptr = struct.unpack_from("<IIII", b, s + 8)
+        secs.append((va, max(vsize, rawsize), rawptr))
+
+    def off(rva: int) -> int:
+        for va, size, raw in secs:
+            if va <= rva < va + size:
+                return rva - va + raw
+        fail(f"{path}: rva {rva:#x} outside sections")
+
+    names = []
+    if imp_rva:
+        o = off(imp_rva)
+        while True:
+            name_rva = struct.unpack_from("<I", b, o + 12)[0]
+            if not name_rva:
+                break
+            n = off(name_rva)
+            names.append(b[n:b.index(b"\0", n)].decode("ascii"))
+            o += 20
+    return names
+
+
+def _copy_imports(exes: list[Path], cuda: Path, dst: Path) -> list[str]:
+    """The CUDA libraries the programs import (followed through the libraries' own imports), copied into dst."""
+    have = {p.name.lower(): p for p in cuda.iterdir()}
+    want, todo = [], list(exes)
+    while todo:
+        for name in pe_imports(todo.pop()):
+            p = have.get(name.lower())
+            if p and p.name not in want:
+                want.append(p.name)
+                todo.append(p)
+    for n in want:
+        shutil.copy2(cuda / n, dst / n)
+    return want
+
+
+def stage_engine(dst: Path) -> list[str]:
+    for src, how in ((ENGINE, "build / vision"), (VISION, "build / vision"), (ENGINE_FN, "configure fn, then build fn"),
+                     (ENGINE_INK, "configure fn, then build fn")):
+        if not src.is_file():
+            fail(f"missing {src} (run sumorun/scripts/engine_build.bat {how})")
+    dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ENGINE, dst / "sumoserve-engine.exe")
+    shutil.copy2(ENGINE_FN, dst / "sumoserve-engine-fn.exe")      # same CUDA 13 libraries as the Qwen4 engine
+    shutil.copy2(ENGINE_INK, dst / "sumoserve-engine-inkling.exe")       # Inkling-2-Mini's own program
+    shutil.copy2(VISION, dst / "sumoserve-vision.exe")
+    return _copy_imports([ENGINE, ENGINE_FN, ENGINE_INK, VISION], _cuda_bin(), dst)
+
+
+def stage_engine12(dst: Path) -> list[str]:
+    """The engine for older cards; the picture reader is engine/'s (it runs on the CPU)."""
+    if not ENGINE12.is_file():
+        fail(f"missing {ENGINE12} (run sumorun/scripts/engine_build.bat configure cuda12, then build cuda12)")
+    if not ENGINE12_INK.is_file():
+        fail(f"missing {ENGINE12_INK} (run sumorun/scripts/engine_build.bat build fn12)")
+    dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ENGINE12, dst / "sumoserve-engine.exe")
+    shutil.copy2(ENGINE12_INK, dst / "sumoserve-engine-inkling.exe")
+    return _copy_imports([ENGINE12, ENGINE12_INK], _cuda12_bin(), dst)
+
+
+# ---------- runtime, app, assets, licenses ----------
+
+def stage_runtime(dst: Path) -> None:
+    if not (RUNTIME / "python.exe").is_file():
+        fail(f"missing {RUNTIME} (copy D:\\sumo-serve-tools\\python312 there and pip install pystray)")
+    lib = RUNTIME / "Lib"
+    site = lib / "site-packages"
+
+    def skip(p: Path) -> bool:
+        rel = p.relative_to(RUNTIME)
+        if len(rel.parts) == 1 and rel.parts[0] in RUNTIME_DROP_DIRS:
+            return True
+        if rel.parts[0] == "Lib":
+            sub = "/".join(rel.parts[1:])
+            if sub in STDLIB_DROP:
+                return True
+            if p.parent == site and SITE_DROP.match(p.name):
+                return True
+        return False
+
+    copytree(RUNTIME, dst, skip)
+    shutil.copy2(RUNTIME / "python.exe", dst / "sumoserve-server.exe")
+    for n in ("python.exe", "pythonw.exe"):          # the launcher embeds python312.dll; the server runs as sumoserve-server.exe
+        (dst / n).unlink(missing_ok=True)
+
+
+def stage_app(dst: Path) -> None:
+    app = REPO / "sumorun" / "app"
+    copytree(app / "sumorun", dst / "sumorun")
+    shutil.copy2(app / "sumorun_main.py", dst / "sumorun_main.py")
+
+
+def stage_assets(dst: Path, web: Path) -> None:
+    need = ["sumo-run.ico", "sumo-run-tray.png", "sumorun-mark.png", "sumorun-icon.png"]
+    dst.mkdir(parents=True, exist_ok=True)
+    for n in need:
+        p = ASSET_BUILD / n
+        if not p.is_file():
+            fail(f"missing {p} (run sumorun/assets/make_icons.py)")
+        shutil.copy2(p, dst / n)
+    for n in ("sumorun-mark.png", "sumorun-icon.png"):
+        shutil.copy2(ASSET_BUILD / n, web / n)
+
+
+LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|AUTHORS)", re.I)
+
+
+def stage_licenses(dst: Path, runtime: Path) -> int:
+    dst.mkdir(parents=True, exist_ok=True)
+    own = REPO / "LICENSE.md"
+    if not own.is_file():
+        fail("missing LICENSE.md (SumoServe's license)")
+    shutil.copy2(own, dst / "LICENSE.md")
+    shutil.copy2(REPO / "LICENSE", dst / "ENGINE-MIT.txt")
+    copytree(REPO / "notices", dst / "notices")
+    for d in sorted((REPO / "engine" / "third_party").iterdir()):    # the engine's built-in parts
+        for f in d.iterdir() if d.is_dir() else []:
+            if f.is_file() and LICENSE_FILE.match(f.name):
+                shutil.copy2(f, dst / "notices" / f"engine-{d.name}-{f.name}")
+    nv = _cuda_bin().parents[1] / "LICENSE"                  # NVIDIA's CUDA EULA: cuBLAS is in its Attachment A
+    if not nv.is_file():
+        fail(f"missing {nv} (NVIDIA's CUDA license, shipped with the cuBLAS libraries)")
+    shutil.copy2(nv, dst / "NVIDIA-CUDA-EULA.txt")
+    nv12 = _cuda12_bin().parent / "LICENSE"                  # the CUDA 12.9 EULA, for engine-cuda12's cuBLAS
+    if not nv12.is_file():
+        fail(f"missing {nv12} (NVIDIA's CUDA 12 license, shipped with engine-cuda12's cuBLAS libraries)")
+    shutil.copy2(nv12, dst / "NVIDIA-CUDA12-EULA.txt")
+    shutil.copy2(runtime / "LICENSE.txt", dst / "PYTHON-LICENSE.txt")
+    rows, site = [], runtime / "Lib" / "site-packages"
+    for info in sorted(site.glob("*.dist-info")):
+        meta = (info / "METADATA").read_text(encoding="utf-8", errors="replace") if (info / "METADATA").is_file() else ""
+        get = lambda k: next((ln.split(":", 1)[1].strip() for ln in meta.splitlines() if ln.startswith(k + ":")), "")
+        name, ver = get("Name") or info.name, get("Version")
+        lic = get("License-Expression") or get("License")
+        if not lic or len(lic) > 80:
+            lic = next((ln.split("::")[-1].strip() for ln in meta.splitlines() if ln.startswith("Classifier: License")), lic[:80])
+        rows.append(f"{name} {ver}: {lic}")
+        out = dst / "python-packages" / name
+        for f in info.rglob("*"):
+            if f.is_file() and (LICENSE_FILE.match(f.name) or "licenses" in f.relative_to(info).parts[:-1]):
+                out.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, out / f.name)
+    (dst / "python-packages" / "PACKAGES.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return len(rows)
+
+
+def manifest(root: Path) -> dict:
+    files, total = [], 0
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            h = hashlib.sha256()
+            with p.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(chunk)
+            n = p.stat().st_size
+            total += n
+            files.append({"path": p.relative_to(root).as_posix(), "size": n, "sha256": h.hexdigest()})
+    return {"root": root.name, "files": len(files), "bytes": total, "list": files}
+
+
+def main() -> None:
+    if not LAUNCHER.is_file():
+        fail(f"missing {LAUNCHER} (run sumorun/launcher/build_launcher.bat)")
+    if DIST.exists():
+        shutil.rmtree(DIST)
+    DIST.mkdir(parents=True)
+    shutil.copy2(LAUNCHER, DIST / "SumoServe.exe")
+    stage_runtime(DIST / "runtime")
+    stage_app(DIST / "app")
+    n_server = stage_server(DIST / "server")
+    dlls = stage_engine(DIST / "engine")
+    dlls12 = stage_engine12(DIST / "engine-cuda12")
+    stage_assets(DIST / "assets", DIST / "server" / "serve" / "web")
+    n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime")
+    m = manifest(DIST)
+    git = lambda *a: subprocess.run(["git", "-C", str(REPO), *a], capture_output=True, text=True).stdout  # noqa: E731
+    m["commit"] = git("rev-parse", "HEAD").strip()        # the release's file list names it (release_files.py)
+    m["uncommitted"] = len(git("status", "--porcelain", "--untracked-files=no").splitlines())
+    (DIST_ROOT / "manifest.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    print(f"staged {DIST}: {m['files']} files, {m['bytes'] / 2**30:.2f} GiB; server files {n_server}; "
+          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; python packages {n_pkgs}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+{
+ "note": "Hugging Face repository for Tencent Hy4-Flash (.sumoserve v1.0). Overridden by SUMOSERVE_HY4_SOURCE or config key hy4_source.",
+ "sources": [
+  {
+   "kind": "http",
+   "base": "https://huggingface.co/UNSET/Hy4-Flash-SumoServe/resolve/main"
+  }
+ ]
+}

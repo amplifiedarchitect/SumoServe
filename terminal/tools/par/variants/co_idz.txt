@@ -1,0 +1,2 @@
+coz_ref | 0,1 | 8 |   | SUMOSERVE_ROUTE_TAIL_SKIP=0;SUMOSERVE_PREFILL_CPU_SHARE=0 | --vram-reserve-later-mib 1536 --adapt-every 100000 --pcie-frac 0 --suffix-draft 0 --expert-cache 1500 | w2:4@--nonce idz --keep-text --max-tokens 48 --rounds 1
+coz_on  | 0,1 | 8 |   | SUMOSERVE_ROUTE_TAIL_SKIP=0;SUMOSERVE_PREFILL_CPU_SHARE=0;SUMOSERVE_COALESCE_PREFILL=8;SUMOSERVE_CRASH_BT=/data/par29/res/co/crash.txt | --vram-reserve-later-mib 1536 --adapt-every 100000 --pcie-frac 0 --suffix-draft 0 --expert-cache 1500 | w2:4@--nonce idz --keep-text --max-tokens 48 --rounds 1

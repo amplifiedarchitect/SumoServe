@@ -1,0 +1,126 @@
+"""Qwen4-35B-A3B offers a build only where its engine program exists.  ONE ENGINE (owner decision 2026-12-14, release 0.2.32): the cuda, sycl and metal packages hold `sumoserve` alone and every .sumoserve tier runs on it; only
+the hip package holds `sumoserve-q4-lite`.  The lists show the tiers wherever the package holds the program they run on (the PACKAGE_PROGRAMS table, which this test pins to the packaging scripts and to package_engine.py's
+Q4LITE_PACKAGE_BACKENDS), and open on UD-Q4_K_XL on Intel Arc, Compact elsewhere.
+
+    python -m pytest tools/test_qwen4_offered_builds.py
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(1, str(HERE.parent))
+import sumoserve_mcp as M  # noqa: E402
+from sumoserve_control import qwen4_family as F  # noqa: E402
+
+REPO = HERE.parents[1]
+BACKENDS = ("cuda", "hip", "metal", "sycl")
+#: the GGUF builds that can be offered: ISTA-DASLab's kquants (KQ_BUILDS) are never offered while their repo is not public (qwen4_family.KQ_PUBLIC; test_qwen4_kquants.py covers them)
+OFFERED_GGUF = tuple(g for g in F.GGUF_BUILDS if g not in F.KQ_BUILDS or F.KQ_PUBLIC)
+# the packaging scripts that make each backend's package of the shape component: a script builds the standalone host when it names the sumoserve-q4-lite target or its project
+BUILDS_HOST = re.compile(r"(--target[\s\",']+sumoserve-q4-lite|q4lite_bin|-S\s+engine/src/q4lite|\"-S\",\s*str\([^)]*q4lite)")
+SCRIPTS = {"cuda": ("build_cuda_linux.sh", "build_cuda_windows.py", "build_cuda_linux_aarch64.sh"), "hip": ("build_hip_linux.sh",), "sycl": ("build_sycl_linux.sh", "build_sycl_windows.py")}
+
+
+def hw(vendor, name, vram=16.0, ram=64.0, mac=False):
+    out = {"ram_gb": ram, "disk_free_gb": 5000.0, "os": "Darwin" if mac else "Linux", "cpu": {"avx2": True, "name": "x"},
+           "gpus": [{"index": 0, "name": name, "vendor": vendor, "vram_gb": 0.0 if mac else vram, "usable": True, "arch": "gfx1100" if vendor == "amd" else "86"}]}
+    if mac:
+        out["mac"] = {"chip": name, "macos": "27.2", "unified_gb": ram}
+        out["gpus"][0]["unified_gb"] = ram
+    return out
+
+
+_MODULE_PATCHES = ()
+
+
+def setUpModule():
+    """These tests model an INSTALLED engine (or a feed that offers no tier package): what a PC with no engine and no kept feed is about to install (qwen4_family.planned_features: the generation default) and the card
+    of the PC the tests run on (the route default) stay out; test_qwen4_fresh_install.py has those."""
+    global _MODULE_PATCHES
+    _MODULE_PATCHES = (mock.patch.object(F, "planned_features", lambda components=None, backend=None: set()), mock.patch.dict(os.environ, {"SUMOSERVE_QWEN4_ON_MAIN": "0"}))
+    for patch in _MODULE_PATCHES:
+        patch.start()
+
+
+def tearDownModule():
+    for patch in reversed(_MODULE_PATCHES):          # (pytest does not run unittest.addModuleCleanup: stop them here, or they leak into the next module)
+        patch.stop()
+
+
+class OfferedBuilds(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(F, "engine_has_program", return_value=None)           # no engine installed on this computer: the packages' tables decide
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_every_offered_build_has_a_program_the_package_of_its_backend_holds(self):
+        for backend in BACKENDS:
+            offered = F.offered_builds(backend)
+            self.assertTrue(offered, backend)
+            for build in offered:
+                self.assertIn(F.program_for(build, backend), F.PACKAGE_PROGRAMS[backend], (backend, build))
+
+    def test_intel_arc_offers_the_gguf_builds_first_then_the_tiers_and_opens_on_ud_q4_k_xl(self):
+        # Owner decision 2026-12-14 (one engine): the tiers run on `sumoserve` on Intel Arc too, so the lists carry them (after the UD builds, which stay the recommendation); no SYCL sumoserve-q4-lite decides it any more.
+        UD = tuple(g for g in OFFERED_GGUF if g not in F.GSQ_BUILDS)
+        with mock.patch.object(F, "installed_engine_version", lambda components=None: None):
+            self.assertEqual(F.offered_builds("sycl"), OFFERED_GGUF + tuple(F.BUILDS))
+            self.assertEqual(F.default_build_for("sycl"), "UD-Q4_K_XL")
+        with mock.patch.object(F, "installed_engine_version", lambda components=None: "0.1.74"):          # the released engines
+            self.assertEqual(F.offered_builds("sycl"), UD + tuple(F.BUILDS))
+            for backend in ("cuda", "hip"):
+                self.assertEqual(F.offered_builds(backend), tuple(F.BUILDS) + UD, backend)
+            self.assertEqual(F.offered_builds("metal"), tuple(F.BUILDS) + tuple(g for g in UD if g not in F.METAL_NEW_ENGINE_QUANTS))   # a Mac without the 0.1.74.1 package: no UD-Q5/Q6/Q8_K_XL
+        with mock.patch.object(F, "installed_engine_version", lambda components=None: "0.1.74.1"):
+            self.assertEqual(F.offered_builds("metal"), tuple(F.BUILDS) + UD)
+        for backend in ("cuda", "hip", "metal"):
+            self.assertEqual(F.default_build_for(backend), "Compact", backend)
+
+    def test_the_tiers_run_on_sumoserve_wherever_the_package_has_no_q4_lite_and_follow_the_package_on_amd(self):
+        # one engine (owner 2026-12-14): cuda / sycl / metal list the tiers because `sumoserve` is in every package; only hip lists them for the program sumoserve-q4-lite
+        with mock.patch.object(F, "installed_engine_version", lambda components=None: None), \
+                mock.patch.dict(F.PACKAGE_PROGRAMS, {"hip": (F.GGUF_PROGRAM,)}):          # an AMD package without sumoserve-q4-lite: no tier is offered (the old rule, kept where q4-lite still exists)
+            self.assertEqual(tuple(b for b in F.offered_builds("hip") if b in F.BUILDS), ())
+            self.assertEqual(tuple(b for b in F.offered_builds("cuda") if b in F.BUILDS), tuple(F.BUILDS))
+        with mock.patch.object(F, "engine_has_program", return_value=True), mock.patch.object(F, "installed_engine_version", lambda components=None: None):   # an installed engine that holds it: AMD lists the tiers; a cuda / sycl / metal engine folder that still holds an old sumoserve-q4-lite changes nothing
+            self.assertEqual(F.offered_builds("hip"), tuple(F.BUILDS) + tuple(g for g in OFFERED_GGUF if g not in ("GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-Q2_K_XL")))
+            self.assertFalse(F.package_has_program(F.SUMOSERVE_PROGRAM, "sycl"))
+            self.assertFalse(F.package_has_program(F.SUMOSERVE_PROGRAM, "cuda"))
+        with mock.patch.object(F, "engine_has_program", return_value=False), mock.patch.object(F, "installed_engine_version", lambda components=None: None):  # an old engine without it on hip keeps the tiers listed (the page says it needs a newer engine)
+            self.assertEqual(F.offered_builds("hip"), tuple(F.BUILDS) + tuple(g for g in OFFERED_GGUF if g not in ("GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-Q2_K_XL")))
+            self.assertEqual(F.offered_builds("cuda"), tuple(F.BUILDS) + tuple(g for g in OFFERED_GGUF if g not in ("GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-Q2_K_XL")))
+
+    def test_the_table_is_what_the_packaging_scripts_build(self):
+        # THE packaging switch of the one-engine decision (owner 2026-12-14): package_engine.Q4LITE_PACKAGE_BACKENDS, the Control's Q4LITE_BACKENDS and PACKAGE_PROGRAMS name the same backends (hip), and a script of another backend
+        # builds the host only behind its lab switch (the package step then refuses it).
+        sys.path.insert(0, str(REPO / "tools" / "packaging"))
+        import package_engine as PE  # noqa: E402
+        with_host = tuple(b for b in BACKENDS if F.SUMOSERVE_PROGRAM in F.PACKAGE_PROGRAMS[b])
+        self.assertEqual(with_host, ("hip",))
+        self.assertEqual(tuple(PE.Q4LITE_PACKAGE_BACKENDS), with_host)
+        self.assertEqual(tuple(F.Q4LITE_BACKENDS), with_host)
+        self.assertEqual(PE.Q4LITE_PROGRAM, F.SUMOSERVE_PROGRAM)
+        for backend, names in SCRIPTS.items():
+            for n in names:
+                text = (REPO / "tools" / "packaging" / n).read_text(encoding="utf-8")
+                if backend in with_host:
+                    self.assertTrue(BUILDS_HOST.search(text), f"{n}: the AMD package builds sumoserve-q4-lite")
+                    self.assertNotIn("Q4LITE_IN_CUDA_PACKAGE", text)
+                elif BUILDS_HOST.search(text):
+                    self.assertIn("Q4LITE_IN_CUDA_PACKAGE", text, f"{n}: a {backend} script may build sumoserve-q4-lite only behind the lab switch")
+        for retired in ("build_sycl_port_linux.sh", "build_sycl_port_windows.py"):
+            self.assertIn("retired", (REPO / "tools" / "packaging" / retired).read_text(encoding="utf-8"), retired)
+        self.assertEqual(F.PACKAGE_PROGRAMS["metal"], (F.GGUF_PROGRAM,))                                  # a Mac runs the tiers on `sumoserve` (converted at install)
+        self.assertEqual(F.PACKAGE_PROGRAMS["cuda"], (F.GGUF_PROGRAM,))
+        self.assertEqual(F.PACKAGE_PROGRAMS["sycl"], (F.GGUF_PROGRAM,))
+
+if __name__ == "__main__":
+    unittest.main()

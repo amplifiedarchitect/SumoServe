@@ -1,0 +1,93 @@
+# SumoServe
+
+SumoServe runs the AI model behind Sumo's assistant on your own PC, on your NVIDIA graphics card. Your chats are
+answered on your PC. SumoServe has no account and no tracking, and it sends nothing about you anywhere.
+
+Made by [Amplified Architect](https://amplifiedarchitect.com/sumo/serve).
+
+## Installation
+
+1. Download **`SumoServe-Setup-<version>.exe`** from [Releases](../../releases/latest). It's the only file you need.
+2. Run it. The setup downloads the engine for your graphics card (about 0.5 GB) automatically.
+3. Select a model. SumoServe downloads it from Hugging Face and prepares it. This is required once per model.
+
+**System requirements:**
+
+- Windows 10 or 11, 64-bit
+- an NVIDIA graphics card from the GeForce GTX 10 series or newer, with at least 8 GB of graphics memory
+- at least 16 GB of PC memory
+- disk space for the model you select (the list in SumoServe shows each model's size)
+
+## Models
+
+SumoServe does not include a model: you select one, and it downloads from its publisher's page on Hugging Face.
+Every model in the list has been tested on SumoServe. Every one can read pictures and use tools. The current list is
+on [the SumoServe page](https://amplifiedarchitect.com/sumo/serve) and in
+[`sumorun/app/sumorun/catalog.json`](sumorun/app/sumorun/catalog.json).
+
+## Downloads
+
+| File | Source | Verification |
+|---|---|---|
+| The setup, about 26 MB | this repository's [Releases](../../releases/latest) | you can compare its SHA-256 with the release notes |
+| One engine archive for your card, 0.5 to 0.6 GB | [SumoComponents](https://github.com/amplifiedarchitect/SumoComponents/releases), through `amplifiedarchitect.com/sumo/serve/download/` | its SHA-256, written into the setup: a file that doesn't match is refused |
+| The model's files | the model's page on Hugging Face | the SHA-256 of every file |
+
+There are two engine archives: one for cards from the RTX 20 and GTX 16 series on (CUDA 13), and one for older cards
+(CUDA 12). The setup selects the right one for your card.
+
+**Archive contents:** each release's notes list every file in it, with its size, its SHA-256 and where it
+comes from. In short:
+
+- **NVIDIA's libraries** (cuBLAS, and for older cards the CUDA runtime): NVIDIA's own files, unchanged. The notes give
+  the version and link to NVIDIA's own download, so you can compare the bytes yourself.
+- **SumoServe's engine programs** (`sumoserve-engine*.exe`): built from this repository's [`engine/`](engine/) folder.
+
+## Network access
+
+- **Its page and API** are at `http://127.0.0.1:8790`, which only this PC can reach. The setting "Who can connect >
+  Devices on my network" opens it to your network, and it requires an API key first.
+- **The internet**, only when:
+  - you download a model (Hugging Face);
+  - a request asks it to read a picture from a web address;
+  - you add a tool server (MCP) to its settings.
+- **Nothing else.** It sends no usage data, does not check for updates and requires no account.
+
+## API
+
+Sumo's assistant talks to SumoServe, and any other app that speaks one of these APIs can too:
+
+- the OpenAI API: `POST /v1/chat/completions`
+- the Anthropic API: `POST /v1/messages`
+
+Both are at `http://127.0.0.1:8790`.
+
+## Building from source
+
+The engine and the setup are built on Windows; the staging and packing scripts run in WSL (Ubuntu). Requirements:
+
+- the CUDA 13 toolkit, plus NVIDIA's CUDA 12.9 archives for the older-card engine
+- Visual Studio Build Tools 2026 with the C++ tools, plus the 14.44 (Visual Studio 2022) toolset for the CUDA 12 builds
+- CMake and Ninja
+- Python 3.12
+- Inno Setup 7
+- 7-Zip in WSL
+
+The scripts expect the tools in `D:\sumo-serve-tools`. If your tools are in another location, change the paths at the top of each script.
+
+1. Build the engines: `sumorun\scripts\engine_build.bat configure`, then `engine_build.bat build`. Do both again with
+   `cuda12`, `fn` and `fn12` as the second word (`engine_build.bat build cuda12`), then run `engine_build.bat vision`.
+2. Stage the app: `python3 sumorun/scripts/stage.py`
+3. Make the setup's pictures: `python3 sumorun/installer/make_art.py`
+4. Pack the engine archives: `python3 sumorun/scripts/engine_pack.py`
+5. Build the setup: `sumorun\installer\build.cmd /DSumoTerms=<file> /DSumoRunTerms=<file>` (the two terms texts)
+6. List the release's files: `python3 sumorun/scripts/release_files.py`
+
+Your build won't match the released files byte for byte, because the compilers write build times into their output.
+
+## License
+
+SumoServe is **source-available, not open source.** Its own parts are under the PolyForm Shield License 1.0.0: you
+may use SumoServe for anything, at home or at work, but not to build a product that competes with it. The
+open-source code it is built on is under the MIT license. NVIDIA's libraries are under NVIDIA's CUDA license. The details are in
+[`LICENSE.md`](LICENSE.md).

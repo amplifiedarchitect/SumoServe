@@ -1,0 +1,261 @@
+# Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
+"""The host: runs the server in the background (no window), restarts it when the page asks ("Save and restart
+server": the server exits with RESTART_CODE and the host starts it again with the new settings), and stops it
+cleanly from the tray. Its live state goes to DATA_DIR\\run\\state.json."""
+import json
+import os
+import secrets
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from . import SERVICE, paths, runcfg, settings, setup_flow
+
+RESTART_CODE = 75
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+NEW_GROUP = 0x00000200 if os.name == "nt" else 0
+
+
+def log(*a):
+    paths.LOGS.mkdir(parents=True, exist_ok=True)
+    with open(paths.LOGS / "app.log", "a", encoding="utf-8") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(str(x) for x in a) + "\n")
+
+
+def http(method: str, url: str, body: dict | None = None, headers: dict | None = None, timeout: float = 3.0):
+    data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"Content-Type": "application/json", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        return r.status, (json.loads(raw) if raw[:1] in (b"{", b"[") else raw)
+
+
+def health(port: int, timeout: float = 1.5) -> dict | None:
+    try:
+        _, d = http("GET", f"http://127.0.0.1:{port}/health", timeout=timeout)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+
+
+class Host:
+    def __init__(self, on_change=None):
+        self.on_change = on_change or (lambda: None)
+        self.phase = "starting"
+        self.detail = ""
+        self.proc = None
+        self.port = int(settings.load()["values"]["port"])
+        self.token = secrets.token_urlsafe(24)
+        self.stopping = False
+        self.setup = setup_flow.Setup()
+        self.setup_server = None
+        self.health = {}
+        self.crashes = []
+        self.tray_hwnd = 0
+        self.opened = []                       # pages opened (tests read this from state.json)
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------------ state
+    def set_phase(self, phase: str, detail: str = ""):
+        self.phase, self.detail = phase, detail
+        self.write_state()
+        self.on_change()
+
+    def write_state(self):
+        st = {"pid": os.getpid(), "server_pid": self.proc.pid if self.proc else None, "port": self.port,
+              "phase": self.phase, "detail": self.detail, "tray_hwnd": self.tray_hwnd, "opened": self.opened[-5:],
+              "model": self.health.get("model"), "loaded": self.health.get("loaded"),
+              "max_context": self.health.get("max_context"), "at": time.time()}
+        try:
+            paths.RUN_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = paths.STATE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(st), encoding="utf-8")
+            os.replace(tmp, paths.STATE)
+        except OSError:
+            pass
+
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/"
+
+    def open_page(self):
+        u = self.url()
+        self.opened.append({"url": u, "at": time.time()})
+        self.write_state()
+        log("open page", u)
+        if os.environ.get("SUMORUN_NO_BROWSER") == "1":      # tests: nothing opens on anyone's screen
+            return
+        try:
+            os.startfile(u) if os.name == "nt" else __import__("webbrowser").open(u)
+        except OSError as e:
+            log("could not open the browser:", e)
+
+    # ------------------------------------------------------------------ the loop
+    def run(self, open_when_ready: bool):
+        try:
+            self._run(open_when_ready)
+        except Exception as e:  # noqa: BLE001
+            log("host error:", repr(e))
+            self.set_phase("error", str(e))
+
+    def _setup_phase(self, open_when_ready: bool, words: str) -> bool:
+        """The setup page until the model is ready (first start, or another model chosen). False when
+        stopped."""
+        from . import setup_server
+        self.set_phase("setup", words)
+        self.setup_server = setup_server.start(self.port, self.setup)
+        self.setup.start()          # checks the PC, then asks where the model comes from unless that is known
+        if open_when_ready:
+            self.open_page()
+        while not self.stopping and not self.setup.snapshot()["done"]:
+            time.sleep(0.5)
+        setup_server.stop(self.setup_server)
+        self.setup_server = None
+        return not self.stopping
+
+    def _run(self, open_when_ready: bool):
+        paths.ensure_data_dirs()
+        if not setup_flow.ready():
+            if not self._setup_phase(open_when_ready, "First start: setting up"):
+                return self.set_phase("stopped")
+            open_when_ready = False
+        while not self.stopping:
+            rc = self._serve_once(open_when_ready)
+            open_when_ready = False
+            if self.stopping:
+                break
+            if rc == RESTART_CODE:
+                log("restart asked by the page")
+                if not setup_flow.ready():          # another model chosen, or a check asked: the setup page does it
+                    self.setup = setup_flow.Setup()
+                    if not self._setup_phase(False, "Setting up the model"):
+                        break
+                self.set_phase("restarting", "Starting the server with the new settings")
+                continue
+            self.crashes = [t for t in self.crashes if time.time() - t < 300] + [time.time()]
+            if len(self.crashes) >= 3:
+                self._failed(f"The server stopped three times in 5 minutes (exit code {rc}).", open_when_ready)
+                self.crashes = []
+                continue
+            log(f"server ended (exit {rc}); starting it again")
+            self.set_phase("restarting", f"The server stopped (exit {rc}); starting it again")
+            time.sleep(2)
+        self.set_phase("stopped")
+
+    def _failed(self, message: str, open_page: bool) -> None:
+        """The server keeps stopping: the port shows why (the end of its log) with Try again, until the person
+        retries or stops SumoServe. Never a dead port with no word."""
+        from . import setup_server
+        self.set_phase("error", message)
+        log("server failed:", message)
+        try:
+            lines = (paths.LOGS / "server.log").read_text(encoding="utf-8", errors="replace").splitlines()
+            start = max((i for i, ln in enumerate(lines) if ln.startswith("==== ")), default=-1) + 1
+            tail = [ln.replace("[sumoserve] ", "") for ln in lines[start:] if ln.strip()][-8:]
+        except OSError:
+            tail = []
+        retry = threading.Event()
+        self.setup.set(failed={"message": message, "tail": tail, "log": str(paths.LOGS / "server.log"), "at": time.time()})
+        try:
+            self.setup_server = setup_server.start(self.port, self.setup, on_retry=retry.set)
+        except OSError as e:
+            log("the failure page cannot use the port:", repr(e))
+        if open_page:
+            self.open_page()
+        while not self.stopping and not retry.wait(0.5):
+            pass
+        setup_server.stop(self.setup_server)
+        self.setup_server = None
+        self.setup.set(failed=None)
+        if not self.stopping:
+            log("try again asked from the page")
+            self.set_phase("restarting", "Trying again")
+
+    def _serve_once(self, open_when_ready: bool) -> int:
+        vals = settings.load()["values"]
+        self.port = int(vals["port"])
+        argv, env = runcfg.write()
+        # SUMOSERVE_* settings left on the PC never reach the server: only SumoServe's own do
+        env = {**{k: v for k, v in os.environ.items() if not k.upper().startswith("SUMOSERVE_")}, **env,
+               "SUMORUN_HOST_TOKEN": self.token}
+        py = paths.server_python()
+        cmd = [str(py), "-E", "-s", "-u", str(paths.SERVER_DIR / "serve" / "server.py"), *argv]
+        if self.phase != "restarting":
+            self.set_phase("starting", "Starting the server")
+        log("start:", " ".join(a if " " not in a else f'"{a}"' for a in cmd))
+        out = open(paths.LOGS / "server.log", "ab")
+        out.write(f"\n==== {time.strftime('%Y-%m-%d %H:%M:%S')} start\n".encode())
+        out.flush()
+        self.proc = subprocess.Popen(cmd, cwd=paths.SERVER_DIR, env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                     stderr=subprocess.STDOUT, creationflags=NO_WINDOW | NEW_GROUP)
+        self.write_state()
+        loaded_once = False
+        t0 = time.time()
+        while self.proc.poll() is None:
+            h = health(self.port)
+            if h and h.get("service") == SERVICE:
+                self.health = h
+                if self.phase in ("starting", "restarting"):
+                    if vals["load_on_start"] and not h.get("loaded"):
+                        self._load(vals)
+                        self.set_phase("loading", "Loading the model")
+                    else:
+                        self.set_phase("ready")
+                    if open_when_ready and vals.get("open_page_on_start", True):
+                        self.open_page()
+                        open_when_ready = False
+                elif self.phase == "loading" and h.get("loaded"):
+                    loaded_once = True
+                    self.set_phase("ready")
+                elif self.phase == "ready":
+                    self.write_state()
+                    self.on_change()
+            elif self.phase in ("starting", "restarting") and time.time() - t0 > 180:
+                log("the server did not respond within 3 minutes")
+            time.sleep(1.0 if self.phase != "ready" else 5.0)
+        out.close()
+        rc = self.proc.returncode
+        log(f"server exit {rc}" + (" (after the model loaded)" if loaded_once else ""))
+        self.proc = None
+        self.health = {}
+        return rc
+
+    def _load(self, vals: dict):
+        hdr = {"Authorization": f"Bearer {vals['api_key'].split(',')[0]}"} if vals.get("api_key") else {}
+        try:
+            http("POST", f"http://127.0.0.1:{self.port}/load", headers=hdr, timeout=5)
+        except (OSError, ValueError) as e:            # the load runs on; /health tells when it is done
+            log("load request:", repr(e))
+
+    # ------------------------------------------------------------------ stop
+    def stop(self, timeout: float = 45.0):
+        """Stop the server cleanly (it gives the engine its QUIT), else end its process tree."""
+        with self._lock:
+            if self.stopping:
+                return
+            self.stopping = True
+        self.set_phase("stopping", "Stopping SumoServe")
+        self.setup._stop = True
+        p = self.proc
+        if p is not None and p.poll() is None:
+            try:
+                http("POST", f"http://127.0.0.1:{self.port}/sumorun/stop",
+                     headers={"X-SumoServe-Host": self.token}, timeout=5)
+            except (OSError, ValueError) as e:
+                log("clean stop request failed:", repr(e))
+            try:
+                p.wait(timeout)
+            except subprocess.TimeoutExpired:
+                log("the server did not stop in time: ending its process tree")
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True,
+                               creationflags=NO_WINDOW)
+                try:
+                    p.wait(15)
+                except subprocess.TimeoutExpired:
+                    pass
+        if self.setup_server is not None:
+            from . import setup_server
+            setup_server.stop(self.setup_server)
+        self.set_phase("stopped")

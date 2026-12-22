@@ -1,0 +1,129 @@
+@echo off
+rem SumoServe engine build: D:\sumo-serve\engine into D:\sumo-serve\build\engine, and the picture reader into build\vision.
+rem Flags = the TurboQuant test build's (CUDA 13.3 at D:\sumo-serve-tools\cuda13, Ninja,
+rem the Qwen4 q4_lite geometry), plus SUMOSERVE_PORTABLE=ON (AVX2 baseline, static MSVC runtime: runs on other PCs).
+rem GPU code for RTX 20 / 30 / 40 / 50 (sm_75, 86, 89, 120; set SUMORUN_CUDA_ARCHS to override, e.g. 86 for a quick
+rem build for this PC only). Downloads nothing: OpenMP / KleidiAI fetches off; the source has no tests\CMakeLists.txt.
+rem A second argument "cuda12" builds the engine for older cards (GTX 10 series sm_61, Volta sm_70) into
+rem build\engine-cuda12: CUDA 13 dropped them, so it uses CUDA 12.9 (D:\sumo-serve-tools\cuda12, NVIDIA's redist
+rem archives) with the VS 2022 compiler (14.44, the newest CUDA 12.9 accepts) and the engine's SUMOSERVE_EXPERIMENTAL_SM60.
+rem A second argument "fn" builds the engine for Qwen3.8-Flash-Next into build\engine-fn (CUDA 13, the engine's default
+rem flash_next geometry: the kernels are compiled for one model shape, so each family needs its own engine).
+rem "fn" also builds the other families (Qwen3.6, Ornith-1.5, Hy4-Flash GGUF in sumoserve.exe; sumoserve-inkling, sumoserve-ling32,
+rem sumoserve-hy4). "fn12" is the same with CUDA 12.9 for GTX 10 / Volta, into build\engine-fn-cuda12. Run "configure" first
+rem when a tree was configured before these flags.
+rem SUMORUN_JOBS sets the build's jobs (default 8).
+rem  engine_build.bat configure | build | vision | parity  [cuda12 | fn]
+setlocal EnableDelayedExpansion
+rem The repo folder, whole (D:\sumo-serve): a build folder CMake configured in another source folder is configured
+rem again here before it builds (:fresh), never left pointing at the old one.
+for %%I in ("%~dp0..\..") do set "ROOT=%%~fI"
+set "SRC=%ROOT%\engine"
+set "OUT=%ROOT%\build"
+set "ROOTF=%ROOT:\=/%"
+set "GEOMETRY=-DSUMOSERVE_GEOMETRY=q4_lite"
+if "%SUMORUN_JOBS%"=="" set "SUMORUN_JOBS=8"
+rem The Flash-Next shape (fn, fn12) is the build every other family runs on, so sumoserve.exe
+rem carries Flash-Next, Qwen3.6, Ornith-1.5 and Hy4-Flash GGUF; sumoserve-inkling, sumoserve-ling32 and sumoserve-hy4 are their own programs.
+set "FAMILIES="
+set "FAMTARGETS="
+set "FAMFLAGS=-DSUMOSERVE_BUILD_HY4_FLASH=ON -DSUMOSERVE_BUILD_HY4=ON -DSUMOSERVE_BUILD_LING32=ON -DLING32_CUDA=ON -DLING32_VENDORED_ZSTD=ON"
+if /i "%2"=="fn12" (
+  set "ENG=engine-fn-cuda12"
+  set "CUDA=D:\sumo-serve-tools\cuda12"
+  set "VCVER=-vcvars_ver=14.44"
+  set "EXTRA=-DSUMOSERVE_EXPERIMENTAL_SM60=ON"
+  set "GEOMETRY="
+  set "FAMILIES=!FAMFLAGS!"
+  set "FAMTARGETS=sumoserve-inkling sumoserve-ling32 sumoserve-hy4"
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=61-real;70"
+) else if /i "%2"=="cuda12" (
+  set "ENG=engine-cuda12"
+  set "CUDA=D:\sumo-serve-tools\cuda12"
+  set "VCVER=-vcvars_ver=14.44"
+  set "EXTRA=-DSUMOSERVE_EXPERIMENTAL_SM60=ON"
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=61-real;70"
+) else if /i "%2"=="fn" (
+  set "ENG=engine-fn"
+  set "CUDA=D:\sumo-serve-tools\cuda13"
+  set "VCVER="
+  set "EXTRA="
+  set "GEOMETRY="
+  set "FAMILIES=!FAMFLAGS!"
+  set "FAMTARGETS=sumoserve-inkling sumoserve-ling32 sumoserve-hy4"
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=75-real;86-real;89-real;120"
+) else (
+  set "ENG=engine"
+  set "CUDA=D:\sumo-serve-tools\cuda13"
+  set "VCVER="
+  set "EXTRA="
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=75-real;86-real;89-real;120"
+)
+call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" %VCVER% >nul || exit /b 9
+set "PATH=%CUDA%\bin;%CUDA%\bin\x64;%PATH%"
+set "CUDA_PATH=%CUDA%"
+set "CUDAF=%CUDA:\=/%"
+if /i "%1"=="configure" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine"
+  cmake -S "%SRC%" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+    -DSUMOSERVE_ENABLE_CUDA=ON -DSUMOSERVE_NATIVE_EXPERTS=ON -DSUMOSERVE_BUILD_TESTS=ON -DSUMOSERVE_PORTABLE=ON ^
+    -DGGML_OPENMP_FETCH=OFF -DGGML_CPU_KLEIDIAI=OFF ^
+    "-DCMAKE_CUDA_ARCHITECTURES=%SUMORUN_CUDA_ARCHS%" "-DLING32_CUDA_ARCH=%SUMORUN_CUDA_ARCHS%" %GEOMETRY% %EXTRA% %FAMILIES% ^
+    -DCMAKE_CUDA_COMPILER=%CUDAF%/bin/nvcc.exe -DCUDAToolkit_ROOT=%CUDAF%
+  exit /b !ERRORLEVEL!
+)
+if /i "%1"=="build" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine"
+  if not exist "%OUT%\%ENG%\CMakeCache.txt" (call "%~f0" configure %2 || exit /b 1)
+  cmake --build "%OUT%\%ENG%" --target sumoserve %FAMTARGETS% kv_q4_parity kv_hybrid_parity kv_q8_parity kv_stream_parity kv_window_parity -j %SUMORUN_JOBS%
+  if errorlevel 1 exit /b 1
+  call :stamp "%OUT%\%ENG%"
+  exit /b 0
+)
+if /i "%1"=="vision" (
+  call :fresh "%OUT%\vision" "%ROOTF%/terminal/tools/vision"
+  cmake -S "%SRC%\..\terminal\tools\vision" -B "%OUT%\vision" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSUMOSERVE_PORTABLE=ON || exit /b 1
+  cmake --build "%OUT%\vision" -j 8
+  if errorlevel 1 exit /b 1
+  call :stamp "%OUT%\vision"
+  exit /b 0
+)
+if /i "%1"=="parity" (
+  rem the GPU parity tests (synthetic, no model); all run; any failure fails the step
+  set FAIL=0
+  for %%T in (kv_q4_parity kv_hybrid_parity kv_q8_parity kv_stream_parity kv_window_parity) do (
+    echo ==== %%T
+    "%OUT%\%ENG%\%%T.exe"
+    if errorlevel 1 (echo ==== %%T FAILED & set FAIL=1) else (echo ==== %%T passed)
+  )
+  if "!FAIL!"=="1" exit /b 1
+  exit /b 0
+)
+echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn]
+exit /b 2
+
+:fresh
+rem %1 = a build folder, %2 = its source folder as CMake writes it (D:/sumo-serve/engine). A cache made for another
+rem source folder is removed with its CMakeFiles, so the next configure makes it again for this one.
+if not exist "%~1\CMakeCache.txt" exit /b 0
+findstr /i /l /c:"CMAKE_HOME_DIRECTORY:INTERNAL=%~2" "%~1\CMakeCache.txt" >nul && exit /b 0
+echo %~1 was configured for another folder: configuring it again for %~2
+del /q "%~1\CMakeCache.txt"
+if exist "%~1\CMakeFiles" rmdir /s /q "%~1\CMakeFiles"
+exit /b 0
+
+:stamp
+rem SOURCE-COMMIT.txt in the build folder: the repository's commit this build was made from (the release's
+rem file list names it, release_files.py). Read from .git, as Windows has no git here: HEAD's branch file, else
+rem packed-refs.
+set "SRCREF=" & set "SRCCOMMIT="
+for /f "usebackq tokens=2" %%R in ("%ROOT%\.git\HEAD") do set "SRCREF=%%R"
+if defined SRCREF (
+  set "REFFILE=%ROOT%\.git\!SRCREF:/=\!"
+  if exist "!REFFILE!" for /f "usebackq" %%C in ("!REFFILE!") do set "SRCCOMMIT=%%C"
+  if not defined SRCCOMMIT for /f "usebackq tokens=1,2" %%C in ("%ROOT%\.git\packed-refs") do if "%%D"=="!SRCREF!" set "SRCCOMMIT=%%C"
+) else (
+  for /f "usebackq" %%C in ("%ROOT%\.git\HEAD") do set "SRCCOMMIT=%%C"
+)
+> "%~1\SOURCE-COMMIT.txt" echo !SRCCOMMIT!
+exit /b 0
