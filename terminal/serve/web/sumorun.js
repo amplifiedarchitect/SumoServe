@@ -32,10 +32,18 @@ const SumoServe = (() => {
     return b;
   }
 
+  const TYPED_KEY = "sumoserve.typed";
+  function reopen() {         // the message being typed comes along
+    try { sessionStorage.setItem(TYPED_KEY, $("input").value); } catch (e) { /* not kept */ }
+    location.reload();
+  }
+  let ran = "";               // the version this page came from
   async function loadState() {
     try {
       st = await api("sumorun/state");
       hosted = true;
+      if (ran && st.page !== ran) { reopen(); return; }     // updated: the new version brings its own page
+      ran = st.page;
     } catch (e) {
       if (e.status === 404) hosted = false;
       st = null;
@@ -49,6 +57,7 @@ const SumoServe = (() => {
     if (lastM) metrics(lastM);
     if (window.SumoBench) SumoBench.now();   // opened on #bench, the tab was painted before this answer came
     if (st && st.download && st.download.state === "downloading") pollDownload();
+    if (st) showUpdates(st.updates);
   }
 
   // ------------------------------------------------------------------ the ⓘ tips
@@ -276,6 +285,100 @@ const SumoServe = (() => {
   }
   $("sr-pending-restart").addEventListener("click", () => restart());
 
+  // ------------------------------------------------------------------ the top bar's strip: updates and new models
+  let up = {}, upTimer = 0, upModel = null, updating = false;
+  let checked = "", checking = false;     // Check now in About: its answer
+  const ext = (href, text) => (/^https:\/\//.test(href || "") ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>` : "");
+  const stripBtn = (act, text, kind = "secondary") => `<button class="st-btn st-btn--${kind}" type="button" data-up="${act}">${text}</button>`;
+  const stripX = `<button class="st-btn st-btn--icon" type="button" data-up="close" title="Close" aria-label="Close"><svg class="st-icon st-icon--sm"><use href="web/sprite.svg#i-close"/></svg></button>`;
+  function stripHtml(a) {
+    const part = a === up.parts, notes = ext(a.notes, "What's new");
+    const name = !part ? `SumoServe ${esc(a.version)}` : a.engine ? "A newer engine for your model" : "A small SumoServe update";
+    if (a.state === "updated") return `<span>Updated to ${esc(a.version)}. ${notes}</span>${stripX}`;
+    if (a.state === "downloading") {
+      const pct = Math.floor(pctOf(a.done, a.total));
+      return `<span class="sr-strip__fit">${a.checking != null ? "Checking the download" : `Downloading ${pct}%`}</span>
+        <div class="st-progress"><div class="st-progress__bar" style="width:${pct}%"></div></div><span></span>${stripBtn("cancel", "Cancel")}`;
+    }
+    if (a.state === "waiting") return `<span>${name} installs when the answer is finished.</span>${stripBtn("cancel", "Cancel")}`;
+    if (part && a.state === "ready") return `<span>The update is ready. SumoServe uses it when no model is loaded.</span>${stripX}`;
+    if (a.state === "ready") return `<span>${a.error ? `${name} did not install. ${esc(a.error)}` : `${name} is ready. ${notes}`}</span>${stripBtn("restart", a.error ? "Try again" : "Restart to update", "primary")}${stripX}`;
+    if (a.state === "failed") return `<span>${name} did not download. ${esc(a.error)}</span>${stripBtn("download", "Try again")}${stripX}`;
+    return `<span>${name} is available. ${notes}</span>${stripBtn("download", "Download", "primary")}${stripX}`;
+  }
+  function tell(r) {                      // an answer about updates; from another version: its own page tells it
+    if (ran && r.page !== ran && !updating) { reopen(); return; }
+    showUpdates(r.updates);
+  }
+  function showUpdates(u) {
+    if (updating) return;                 // a late answer: the page that opens next shows it
+    clearTimeout(upTimer);
+    if (up.app && up.app.state === "updated" && !(u && u.app)) u = {...u, app: up.app};     // told once: it stays on this page until closed
+    up = u || {};
+    const box = $("sr-strip"), a = up.app || up.parts;
+    // a model's notice is shown once: the server forgets it now, this page keeps it until it is closed (then the next)
+    if (up.model && !upModel && !a) {
+      upModel = up.model;
+      api("sumorun/updates/close", {what: "model", which: upModel.id}).catch(() => { /* shown again next time */ });
+      if (st) loadModels();
+    }
+    const html = a ? stripHtml(a) : upModel ? `<span>${esc(upModel.title)} is now available! ${ext(upModel.page, "Read the specs")}</span>${stripX}` : "";
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+    box.hidden = !html;
+    if (a && a.state !== "updated") checked = "";      // the strip has the answer
+    renderChecked();
+    if (a && a.state === "updated" && !a.told) { a.told = true; api("sumorun/updates/close", {what: "app", which: a.version}).catch(() => { /* shown again next time */ }); }
+    const fast = a && (a.state === "downloading" || a.state === "waiting");
+    upTimer = setTimeout(pollUpdates, fast ? 1000 : 30000);
+  }
+  async function pollUpdates() {
+    if (restarting || offline || !hosted) { upTimer = setTimeout(pollUpdates, 5000); return; }
+    const was = up.app;
+    let r;
+    try { r = await api("sumorun/updates"); } catch (e) {
+      if (was && was.state === "waiting") { installing(was); return; }      // the server ended to install it
+      upTimer = setTimeout(pollUpdates, 5000);
+      return;
+    }
+    tell(r);
+  }
+  async function loadModels() {
+    try { const s = await api("sumorun/state"); st.models = s.models; st.models_later = s.models_later; refreshModels(); } catch (e) { /* the next load has them */ }
+  }
+  // The server is gone and the setup runs: this page waits for the new version and opens again where it was.
+  async function installing(a) {
+    if (restarting) return;
+    restarting = updating = true;
+    clearTimeout(upTimer);
+    $("sr-strip").hidden = true;
+    overlay(`Updating to SumoServe ${a.version}`, "stop", "SumoServe installs the update and starts again.", null);
+    $("sr-steps").innerHTML = "";
+    const t0 = Date.now();
+    while (Date.now() - t0 < 900000) {
+      await wait(1000);
+      let u;
+      try { u = (await api("sumorun/updates")).updates; } catch (e) { continue; }
+      if (!u.app || u.app.state !== "waiting") { reopen(); return; }      // "waiting" is only said by the server that ends
+    }
+    updating = false;
+    failRestart("The update did not finish within 15 minutes.");
+  }
+  $("sr-strip").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-up]");
+    if (!b) return;
+    const act = b.dataset.up;
+    b.disabled = true;
+    try {
+      if (act === "close" && !up.app && !up.parts) { upModel = null; showUpdates({...up, model: null}); return; }
+      if (act === "close" && up.app && up.app.state === "updated") { up.app = null; showUpdates(up); return; }
+      const r = await api(`sumorun/updates/${act}`, up.app ? {what: "app", which: up.app.version} : {what: "parts"});
+      tell(r);
+    } catch (err) {
+      b.disabled = false;
+      toast("error", act === "restart" ? "Not restarted" : "Update", err.message, 7000);
+    }
+  });
+
   // ------------------------------------------------------------------ Advanced settings
   function inputFor(s, v) {
     const id = `sr-in-${s.key}`;
@@ -321,7 +424,7 @@ const SumoServe = (() => {
     };
     const list = `<h4 class="sr-model-head">Models</h4>
       <table class="sr-cost sr-models"><thead><tr><th>Model</th><th>Card</th><th>Memory</th><th>Download</th><th>Installed</th><th></th></tr></thead>
-      <tbody>${families(all).map((f) => `<tr class="sr-fam"><td colspan="6"><b>${esc(famName(f.head))}</b><span class="muted">${esc(famInfo(f.head))}</span></td></tr>${f.list.map(row).join("")}`).join("")}</tbody></table>
+      <tbody>${families(all).map((f) => `<tr class="sr-fam"><td colspan="6"><b>${esc(famName(f.head))}</b><span class="muted">${esc(famInfo(f.head))}</span></td></tr>${f.list.map(row).join("")}`).join("")}${((st && st.models_later) || []).map((m) => `<tr><td colspan="4">${ext(m.hf, `${m.title} ${m.build_title}`)}</td><td colspan="2" class="muted">Comes with a SumoServe update</td></tr>`).join("")}</tbody></table>
       <p class="sr-note">Card: graphics memory required. Memory: card and PC memory combined. Download: total size, or the remaining size for a model not yet on this PC.</p>`;
     return `<div id="sr-g-models"><div class="sr-row sr-model-pick"><label for="sr-model">Model</label>
       <div class="sr-model-line"><select class="st-input" id="sr-model">${families(here).map(group).join("")}</select>
@@ -588,6 +691,7 @@ const SumoServe = (() => {
 
   function setOffline(on) {
     if (restarting || on === offline) return;
+    if (on && up.app && up.app.state === "waiting") { installing(up.app); return; }     // it ended to install the update
     offline = on;
     if (on) {
       $("sr-overlay").hidden = false;
@@ -605,6 +709,25 @@ const SumoServe = (() => {
   function unreachable(n) { if (n >= 3) setOffline(true); }
 
   // ------------------------------------------------------------------ About
+  const CHECK = `<button class="st-btn st-btn--secondary" id="sr-check" type="button">Check now</button><span class="muted small" id="sr-checked" role="status"></span>`;
+  function renderChecked() {
+    if (!$("sr-check")) return;
+    $("sr-check").disabled = checking;
+    if ($("sr-checked").textContent !== checked) $("sr-checked").textContent = checked;
+  }
+  $("sr-about-facts").addEventListener("click", async (e) => {
+    if (!e.target.closest("#sr-check") || checking) return;
+    checking = true;
+    checked = "Checking for updates";
+    renderChecked();
+    try {
+      const r = await api("sumorun/updates/check", {});
+      checked = r.answer;
+      tell(r);
+    } catch (err) { checked = err.message; }
+    checking = false;
+    renderChecked();
+  });
   function renderAbout() {
     if (!st) return;
     const files = st.model.files || {};
@@ -612,9 +735,15 @@ const SumoServe = (() => {
       ["Version", st.version], ["Model", st.model.title ? `${st.model.title} (${st.model.quant}, ${st.model.license})` : "–"],
       ["Context compression", (level(st.values.compression) || {}).label || "–"],
       ["Model file", files.shard1 || "–"],
-    ].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+    ].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}${k === "Version" && st.updates.by_hand ? CHECK : ""}</dd>`).join("");
+    renderChecked();
   }
 
+  try {
+    const typed = sessionStorage.getItem(TYPED_KEY);
+    sessionStorage.removeItem(TYPED_KEY);
+    if (typed && !$("input").value) { $("input").value = typed; $("input").dispatchEvent(new Event("input", {bubbles: true})); }
+  } catch (e) { /* nothing kept */ }
   loadState();
   return {metrics, unreachable, restart, openDrawer, state: () => st};
 })();

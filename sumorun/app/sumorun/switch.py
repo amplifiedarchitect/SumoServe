@@ -53,6 +53,7 @@ def use(model_id: str) -> dict:
     if len(files) < len(model["files"]):
         source = "download"                  # what is missing comes from Hugging Face, checked file by file
     return settings.save_setup(model=model_id, files=files, prepared={}, done=False, model_source=source,
+                               model_entry=models.feed_entry(model_id),
                                prep_base=str(base), prep_dir=str(models.prep_dir_for(model_id, base)),
                                switched_from=current)
 

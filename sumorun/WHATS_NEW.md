@@ -1,0 +1,10 @@
+# What's new in SumoServe
+
+The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
+
+## 0.1.1
+
+- **Updates inside SumoServe.** A new version shows at the top of the page: click Download, then Restart to update. Your chats, settings and models stay.
+- **New models appear in the list by themselves.** NemoChonk-Nano-95B-A7B is the first new one.
+- **SumoServe now checks for updates** when it starts and about once an hour. A new version waits for your click; a newer engine or a small update downloads by itself. To turn it all off, use Advanced settings > App > Check for updates. Then Check now in the About tab updates by hand. The [Privacy Policy](https://amplifiedarchitect.com/sumo/privacy/#sumoserve) says what is sent.
+- **Coming from 0.1.0?** Install this version once by hand, over the old one.

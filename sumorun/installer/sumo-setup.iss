@@ -27,7 +27,18 @@
 ; installer itself stays small.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  ; its one home: app\sumorun\__init__.py
+  #define VersionFile FileOpen(SourcePath + "..\app\sumorun\__init__.py")
+  #define VersionLine ""
+  #sub ReadVersionLine
+    #if Pos("__version__", VersionLine) != 1
+      #expr VersionLine = FileRead(VersionFile)
+    #endif
+  #endsub
+  #define VersionI
+  #for {VersionI = 0; VersionI < 40 && !FileEof(VersionFile); VersionI++} ReadVersionLine
+  #expr FileClose(VersionFile)
+  #define AppVersion Copy(VersionLine, Pos('"', VersionLine) + 1, RPos('"', VersionLine) - Pos('"', VersionLine) - 1)
 #endif
 #ifndef Dist
   #define Dist "..\..\build\dist\SumoServe"
@@ -88,10 +99,13 @@
 ; the engines are not in the setup (with them it is slow to show its first window): the
 ; install step downloads the one this PC's card needs from EngineUrl, SHA-256 checked, or takes the same file from
 ; beside the setup (an offline install, or a copied setup folder). sumorun/scripts/engine_pack.py writes the archives and engines.iss.
-#if !FileExists("..\..\build\installer\engines.iss")
+#ifndef EnginesIss
+  #define EnginesIss "..\..\build\installer\engines.iss"
+#endif
+#if !FileExists(EnginesIss)
   #error The engine archives are missing: python3 sumorun/scripts/engine_pack.py
 #endif
-#include "..\..\build\installer\engines.iss"
+#include EnginesIss
 #ifndef EngineUrl
   #define EngineUrl "https://amplifiedarchitect.com/sumo/serve/download/"
 #endif
@@ -108,6 +122,10 @@
 ; Qwen4-35B-A3B UD-IQ4_XS: the three files (sumorun/app/sumorun/models.py) and the copy SumoServe prepares from them
 ; the model file component: the 32.9 GB download and the 21 GB copy SumoServe prepares from it
 #define ModelAndPreparedBytes "53939362848"
+
+#ifndef SetupCompression
+  #define SetupCompression "lzma2/max"
+#endif
 
 [Setup]
 ; the product's id (Product above)
@@ -148,7 +166,7 @@ UninstallDisplayName=SumoServe
 LicenseFile={#SumoTerms}
 OutputDir=..\..\build\installer
 OutputBaseFilename={#OutName}
-Compression=lzma2/max
+Compression={#SetupCompression}
 SolidCompression=yes
 ArchiveExtraction=enhanced/nopassword
 LZMANumBlockThreads=4
@@ -191,10 +209,10 @@ Source: "..\..\LICENSE.md"; DestName: "sumorun-license.txt"; Flags: dontcopy
 Source: "{#Dist}\*"; DestDir: "{#RunDir}"; Excludes: "\engine-cuda12\*,\engine\sumoserve-engine*.exe,\engine\cublas*,__pycache__,*.pyc"; Components: run; Flags: ignoreversion recursesubdirs createallsubdirs
 ; the engine: only the one this PC's card needs. RTX 20 and newer: CUDA 13 into engine\; GTX 10 series and Volta only
 ; (OldCardEngine): CUDA 12 into engine-cuda12\. The archive beside the setup when it is there, else the download.
-Source: "{src}\{#Engine13Name}"; DestDir: "{#RunDir}\engine"; ExternalSize: {#Engine13Bytes}; Hash: "{#Engine13Hash}"; Components: run; Check: NewCardEngine and EngineBeside('{#Engine13Name}'); Flags: external extractarchive recursesubdirs ignoreversion
-Source: "{param:EngineUrl|{#EngineUrl}}{#Engine13Name}"; DestName: "{#Engine13Name}"; DestDir: "{#RunDir}\engine"; ExternalSize: {#Engine13Bytes}; Hash: "{#Engine13Hash}"; Components: run; Check: NewCardEngine and not EngineBeside('{#Engine13Name}'); Flags: external download extractarchive recursesubdirs ignoreversion
-Source: "{src}\{#Engine12Name}"; DestDir: "{#RunDir}\engine-cuda12"; ExternalSize: {#Engine12Bytes}; Hash: "{#Engine12Hash}"; Components: run; Check: OldCardEngine and EngineBeside('{#Engine12Name}'); Flags: external extractarchive recursesubdirs ignoreversion
-Source: "{param:EngineUrl|{#EngineUrl}}{#Engine12Name}"; DestName: "{#Engine12Name}"; DestDir: "{#RunDir}\engine-cuda12"; ExternalSize: {#Engine12Bytes}; Hash: "{#Engine12Hash}"; Components: run; Check: OldCardEngine and not EngineBeside('{#Engine12Name}'); Flags: external download extractarchive recursesubdirs ignoreversion
+Source: "{src}\{#Engine13Name}"; DestDir: "{#RunDir}\engine"; ExternalSize: {#Engine13Bytes}; Hash: "{#Engine13Hash}"; Components: run; Check: NewCardEngine and not EngineHere('engine', '{#Engine13Name}') and EngineBeside('{#Engine13Name}'); Flags: external extractarchive recursesubdirs ignoreversion
+Source: "{param:EngineUrl|{#EngineUrl}}{#Engine13Name}"; DestName: "{#Engine13Name}"; DestDir: "{#RunDir}\engine"; ExternalSize: {#Engine13Bytes}; Hash: "{#Engine13Hash}"; Components: run; Check: NewCardEngine and not EngineHere('engine', '{#Engine13Name}') and not EngineBeside('{#Engine13Name}'); Flags: external download extractarchive recursesubdirs ignoreversion
+Source: "{src}\{#Engine12Name}"; DestDir: "{#RunDir}\engine-cuda12"; ExternalSize: {#Engine12Bytes}; Hash: "{#Engine12Hash}"; Components: run; Check: OldCardEngine and not EngineHere('engine-cuda12', '{#Engine12Name}') and EngineBeside('{#Engine12Name}'); Flags: external extractarchive recursesubdirs ignoreversion
+Source: "{param:EngineUrl|{#EngineUrl}}{#Engine12Name}"; DestName: "{#Engine12Name}"; DestDir: "{#RunDir}\engine-cuda12"; ExternalSize: {#Engine12Bytes}; Hash: "{#Engine12Hash}"; Components: run; Check: OldCardEngine and not EngineHere('engine-cuda12', '{#Engine12Name}') and not EngineBeside('{#Engine12Name}'); Flags: external download extractarchive recursesubdirs ignoreversion
 Source: "{#SumoRunTerms}"; DestDir: "{#RunDir}"; DestName: "SumoServe Terms of Use.txt"; Components: run; Flags: ignoreversion
 #ifdef SumoBrowserDir
 ; Sumo's own installer, already compressed; run by InstallSumo
@@ -204,15 +222,15 @@ Source: "{#SumoBrowserDir}\mini_installer.exe"; DestDir: "{tmp}"; Components: br
 [Icons]
 ; Sumo's shortcuts are its own installer's (InstallSumo)
 Name: "{autoprograms}\{#IconName}"; Filename: "{#RunDir}\SumoServe.exe"; Components: run; Comment: "Runs the assistant's AI model on this PC"
-Name: "{autodesktop}\{#IconName}"; Filename: "{#RunDir}\SumoServe.exe"; Components: run; Tasks: desktopicon
+Name: "{autodesktop}\{#IconName}"; Filename: "{#RunDir}\SumoServe.exe"; Components: run; Tasks: desktopicon; Check: not IsUpdate
 
 [Registry]
 ; the sign-in start: written by the app's own setting (Advanced settings > App); the uninstaller removes it
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "SumoServe"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{#RunDir}\SumoServe.exe"; Parameters: "{code:InstallChoice}"; Components: run; Flags: waituntilterminated; StatusMsg: "Saving the model choice..."
-Filename: "{#RunDir}\SumoServe.exe"; Parameters: "--autostart on"; Components: run; Tasks: autostart; Flags: waituntilterminated
+Filename: "{#RunDir}\SumoServe.exe"; Parameters: "{code:InstallChoice}"; Components: run; Check: not IsUpdate; Flags: waituntilterminated; StatusMsg: "Saving the model choice..."
+Filename: "{#RunDir}\SumoServe.exe"; Parameters: "--autostart on"; Components: run; Tasks: autostart; Check: not IsUpdate; Flags: waituntilterminated
 #ifdef SumoBrowserDir
 Filename: "{#SumoExe}"; Description: "Start Sumo now"; Components: browser; Check: SumoIsInstalled; Flags: nowait postinstall skipifsilent
 #endif
@@ -243,6 +261,40 @@ var
   DownloadPage: TInputDirWizardPage;
   RunTermsPage: TWizardPage;
   RunAccept, RunDecline: TNewRadioButton;
+  UpdateApp: String;
+
+function OldCardEngine(): Boolean; forward;
+function NewCardEngine(): Boolean; forward;
+
+{ /UPDATE=1: started by the installed SumoServe (updates.py), silent. The person's icons and sign-in start stay as they
+  are, an engine this PC already has is not fetched again, and SumoServe starts again at the end, also when the setup
+  could not finish. }
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+function EngineHere(Folder, Name: String): Boolean;
+var
+  S: AnsiString;
+begin
+  Folder := ExpandConstant('{#RunDir}\') + Folder;
+  Result := IsUpdate and FileExists(Folder + '\sumoserve-engine.exe') and
+            LoadStringFromFile(Folder + '\archive.txt', S) and (Trim(String(S)) = Name);
+end;
+
+procedure NoteEngine(Folder, Name: String);
+begin
+  SaveStringToFile(ExpandConstant('{#RunDir}\') + Folder + '\archive.txt', Name, False);
+end;
+
+procedure DeinitializeSetup();
+var
+  Code: Integer;
+begin
+  if IsUpdate and FileExists(UpdateApp) then
+    Exec(UpdateApp, '--background', '', SW_HIDE, ewNoWait, Code);
+end;
 
 function DataDir(): String;
 begin
@@ -392,10 +444,45 @@ begin
       'setup again.', mbError, MB_OK, IDOK);
 end;
 
+#endif
+
+{ Python's caches of the version before: a new file with the old one's size and time would run from its cache }
+procedure DropCaches(Folder: String);
+var
+  F: TFindRec;
+begin
+  if not FindFirst(Folder + '\*', F) then
+    exit;
+  try
+    repeat
+      if (F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (F.Name <> '.') and (F.Name <> '..') then
+        if F.Name = '__pycache__' then
+          DelTree(Folder + '\' + F.Name, True, True, True)
+        else
+          DropCaches(Folder + '\' + F.Name);
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
+#ifdef SumoBrowserDir
 var
   Key: String;
+#endif
 begin
+  if (CurStep = ssInstall) and WizardIsComponentSelected('run') then begin
+    DropCaches(ExpandConstant('{#RunDir}\app'));
+    DropCaches(ExpandConstant('{#RunDir}\server'));
+    DropCaches(ExpandConstant('{#RunDir}\runtime\Lib'));
+  end;
+  { which engine archives this install was made from: an update fetches only another one (updates.py) }
+  if (CurStep = ssPostInstall) and WizardIsComponentSelected('run') then begin
+    if NewCardEngine then NoteEngine('engine', '{#Engine13Name}');
+    if OldCardEngine then NoteEngine('engine-cuda12', '{#Engine12Name}');
+  end;
+#ifdef SumoBrowserDir
   if (CurStep = ssPostInstall) and WizardIsComponentSelected('browser') then
     InstallSumo();
   if CurStep = ssDone then begin
@@ -405,8 +492,8 @@ begin
       RegWriteStringValue(HKCU, Key, 'DisplayVersion', '{#ServeVersion}');
     RemoveDir(ExpandConstant('{app}'));             { only when it is empty: Sumo alone puts nothing there }
   end;
-end;
 #endif
+end;
 
 procedure InitializeWizard();
 begin
@@ -626,6 +713,7 @@ begin
   if Result <> '' then
     exit;
   Exe := ExpandConstant('{#RunDir}\SumoServe.exe');
+  UpdateApp := Exe;
   if FileExists(Exe) then
     Exec(Exe, '--stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
   { an install under the old name, in its old folder }

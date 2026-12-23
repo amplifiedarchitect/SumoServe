@@ -23,7 +23,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 # what each archive holds; the picture reader (engine\sumoserve-vision.exe, CPU only) stays in the setup
 ENGINES = {
-    "cuda13": ("engine", ["sumoserve-engine.exe", "sumoserve-engine-fn.exe", "sumoserve-engine-inkling.exe",
+    "cuda13": ("engine", ["sumoserve-engine.exe", "sumoserve-engine-fn.exe", "sumoserve-engine-inkling.exe", "sumoserve-engine-nemochonk.exe",
                           "cublas64_13.dll", "cublasLt64_13.dll"]),
     "cuda12": ("engine-cuda12", ["sumoserve-engine.exe", "sumoserve-engine-inkling.exe", "cublas64_12.dll", "cublasLt64_12.dll",
                                  "cudart64_12.dll"]),

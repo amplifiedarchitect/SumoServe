@@ -50,8 +50,13 @@ comes from. In short:
 - **The internet**, only when:
   - you download a model (Hugging Face);
   - a request asks it to read a picture from a web address;
-  - you add a tool server (MCP) to its settings.
-- **Nothing else.** It sends no usage data, does not check for updates and requires no account.
+  - you add a tool server (MCP) to its settings;
+  - it checks for updates and new models, about once an hour (amplifiedarchitect.com). The request holds SumoServe's version
+    number and nothing about you or your PC. A new SumoServe downloads (GitHub) only when you click Download; a newer
+    server part or engine for the model you use downloads (GitHub) in the background. Turn "Check for updates" off in
+    Advanced settings and none of it happens by itself: "Check now" in the About tab looks once, and only what you click
+    downloads.
+- **Nothing else.** It sends no usage data and requires no account.
 
 ## API
 

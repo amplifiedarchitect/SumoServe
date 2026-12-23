@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Assemble the installable folder `build/dist/SumoServe/` from what the builds made.
 
-    python3 sumorun/scripts/stage.py            (from the repo root, in WSL or on Windows)
+    build/runtime/python.exe sumorun/scripts/stage.py       (from the repo root; about 25 s)
+    python3 sumorun/scripts/stage.py                        (the same in WSL, several minutes: 2 GB through its D: mount)
 
 Layout (sumorun/app/sumorun/paths.py reads the same):
     SumoServe.exe                 the launcher (build/launcher)
@@ -65,12 +66,16 @@ ENGINE_FN = BUILD / "engine-fn" / "sumoserve.exe"      # Qwen3.8-Flash-Next's en
 # Inkling-2-Mini's own program, from the Flash-Next trees (engine_build.bat build fn / build fn12)
 ENGINE_INK = BUILD / "engine-fn" / "src" / "inkling2" / "sumoserve-inkling.exe"
 ENGINE12_INK = BUILD / "engine-fn-cuda12" / "src" / "inkling2" / "sumoserve-inkling.exe"
+# NemoChonk-Nano-95B-A7B's own program (engine_build.bat build nc; CUDA 13 only)
+ENGINE_NC = BUILD / "engine-nc" / "sumoserve-engine-nemochonk.exe"
 VISION = BUILD / "vision" / "bin" / "sumoserve-vision.exe"
 
 # the server's entry files; everything they import comes with them
 SERVER_ROOTS = ["serve/server.py", "serve/sumorun_routes.py", "sumoserve_control/qwen4_family.py",
                 "tools/qwen4_split_gguf.py", "tools/iq_pack.py", "tools/qwen4_mtp_rt.py",
-                "sumoserve_control/inkling_family.py", "tools/inkling_tokenizer.py"]
+                "sumoserve_control/inkling_family.py", "tools/inkling_tokenizer.py",
+                "sumoserve_control/nemochonk_family.py", "tools/nemochonk_tokenizer.py",
+                *(f"families/{f.name}" for f in sorted((TERM / "families").glob("*.py")))]
 RUNTIME_DROP_DIRS = {"Scripts", "include", "libs"}                     # at the runtime's top
 STDLIB_DROP = {"ensurepip", "lib2to3", "idlelib", "tkinter", "turtledemo", "test", "unittest/test"}
 SITE_DROP = re.compile(r"^(pip|pip-.*\.dist-info|setuptools.*|_distutils_hack|distutils-precedence\.pth|wheel.*)$")
@@ -245,15 +250,16 @@ def _copy_imports(exes: list[Path], cuda: Path, dst: Path) -> list[str]:
 
 def stage_engine(dst: Path) -> list[str]:
     for src, how in ((ENGINE, "build / vision"), (VISION, "build / vision"), (ENGINE_FN, "configure fn, then build fn"),
-                     (ENGINE_INK, "configure fn, then build fn")):
+                     (ENGINE_INK, "configure fn, then build fn"), (ENGINE_NC, "build nc")):
         if not src.is_file():
             fail(f"missing {src} (run sumorun/scripts/engine_build.bat {how})")
     dst.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ENGINE, dst / "sumoserve-engine.exe")
     shutil.copy2(ENGINE_FN, dst / "sumoserve-engine-fn.exe")      # same CUDA 13 libraries as the Qwen4 engine
     shutil.copy2(ENGINE_INK, dst / "sumoserve-engine-inkling.exe")       # Inkling-2-Mini's own program
+    shutil.copy2(ENGINE_NC, dst / "sumoserve-engine-nemochonk.exe")      # NemoChonk-Nano-95B-A7B's own program
     shutil.copy2(VISION, dst / "sumoserve-vision.exe")
-    return _copy_imports([ENGINE, ENGINE_FN, ENGINE_INK, VISION], _cuda_bin(), dst)
+    return _copy_imports([ENGINE, ENGINE_FN, ENGINE_INK, ENGINE_NC, VISION], _cuda_bin(), dst)
 
 
 def stage_engine12(dst: Path) -> list[str]:
@@ -368,6 +374,15 @@ def manifest(root: Path) -> dict:
     return {"root": root.name, "files": len(files), "bytes": total, "list": files}
 
 
+def git(*args: str) -> str:
+    """git's answer; on Windows without git, WSL's."""
+    if os.name == "nt" and not shutil.which("git"):
+        cmd = ["wsl.exe", "git", "-C", f"/mnt/{REPO.drive[0].lower()}{REPO.as_posix()[2:]}"]
+    else:
+        cmd = ["git", "-C", str(REPO)]
+    return subprocess.run([*cmd, *args], capture_output=True, text=True, check=True).stdout
+
+
 def main() -> None:
     if not LAUNCHER.is_file():
         fail(f"missing {LAUNCHER} (run sumorun/launcher/build_launcher.bat)")
@@ -383,7 +398,6 @@ def main() -> None:
     stage_assets(DIST / "assets", DIST / "server" / "serve" / "web")
     n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime")
     m = manifest(DIST)
-    git = lambda *a: subprocess.run(["git", "-C", str(REPO), *a], capture_output=True, text=True).stdout  # noqa: E731
     m["commit"] = git("rev-parse", "HEAD").strip()        # the release's file list names it (release_files.py)
     m["uncommitted"] = len(git("status", "--porcelain", "--untracked-files=no").splitlines())
     (DIST_ROOT / "manifest.json").write_text(json.dumps(m, indent=1), encoding="utf-8")

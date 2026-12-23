@@ -20,7 +20,10 @@ from pathlib import Path
 from . import SERVICE, __version__, folder_dialog, paths, settings
 
 HERE = Path(__file__).resolve().parent
-WEB = paths.SERVER_DIR / "serve" / "web"
+
+
+def _web():
+    return paths.SERVER_DIR / "serve" / "web"
 
 
 def _handler(setup, on_retry=None):
@@ -54,8 +57,8 @@ def _handler(setup, on_retry=None):
                 snap["version"] = __version__
                 return self._json(200, snap)
             if path.startswith(("/web/", "/fonts/")):                # the page's files and its font (tokens.css: ../fonts/)
-                f = (WEB / path[1:].split("/", 1)[1]).resolve() if path.startswith("/web/") else (WEB / path[1:]).resolve()
-                if WEB.resolve() in f.parents and f.is_file():
+                f = (_web() / path[1:].split("/", 1)[1]).resolve() if path.startswith("/web/") else (_web() / path[1:]).resolve()
+                if _web().resolve() in f.parents and f.is_file():
                     return self._send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
             self._json(404, {"error": {"message": "not found"}})
 

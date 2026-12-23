@@ -11,6 +11,8 @@ the SumoServe app (the host) asks for from the tray. Active only when the host s
     POST /sumorun/models/remove {"id"}: the model's files and prepared folder leave this PC (switch.remove).
     POST /sumorun/models/download {"id"} | /sumorun/models/cancel, GET /sumorun/download: a model downloads in the
                              background while the server runs (sumorun.fetcher), with its progress and Cancel
+    GET  /sumorun/updates    the top bar's strip: a newer SumoServe, a new model (sumorun.updates)
+    POST /sumorun/updates/check | download | cancel | restart | close {"what", "which"}
 """
 import _thread
 import hmac
@@ -41,6 +43,52 @@ def _end(code: int, delay: float = 0.4):
     threading.Thread(target=go, daemon=True, name="sumorun-exit").start()
 
 
+_svc = None
+
+
+def started(svc) -> None:
+    """The server answers now: the checks for updates begin."""
+    global _svc
+    _svc = svc
+    if ACTIVE:
+        from sumorun import updates
+        updates.start(_idle, _end)
+        _try_engine(svc)
+
+
+def _idle() -> bool:
+    """No answer runs, no model is loaded, no model downloads."""
+    from sumorun import fetcher
+    return not _busy() and not _svc.loaded() and not fetcher.running()
+
+
+def _try_engine(svc) -> None:
+    """A new engine program is proven when it loads the model; one that cannot start makes way for the one before."""
+    from sumorun import components
+    if not components.engine_on_trial():
+        return
+    load = svc.load
+
+    def watched():
+        try:
+            load()
+        except Exception as e:
+            # not GpuBusy: a card in use says nothing about the program
+            if type(e).__name__ in ("EngineDied", "EngineStuck") and components.roll_back(str(e)[:200]):
+                svc.load = load
+                _end(components.SWAP_CODE, 1.5)
+            raise
+        svc.load = load
+        components.passed(False)
+    svc.load = watched
+
+
+def _busy() -> bool:
+    """An answer is being written, or a request waits for its turn."""
+    s = getattr(_svc, "status", None) or {}
+    return bool(s.get("busy") or s.get("queued") or getattr(_svc, "live_reqs", None))
+
+
 def _running(settings) -> dict:
     from sumorun import paths
     try:
@@ -49,8 +97,14 @@ def _running(settings) -> dict:
         return {}
 
 
+def _page() -> str:
+    """Whose page this server serves: a page that came from another one opens again."""
+    from sumorun import __version__, components
+    return f"{__version__} {components.server_dir().name}"
+
+
 def state() -> dict:
-    from sumorun import __version__, PRODUCT, autostart, compression, fetcher, models, paths, settings
+    from sumorun import __version__, PRODUCT, autostart, components, compression, fetcher, models, paths, settings, updates
     st = settings.load()
     vals = st["values"]
     autostart_state = autostart.state()                   # read from Windows every time
@@ -63,7 +117,7 @@ def state() -> dict:
     setup = st["setup"]
     model = models.CATALOG.get(setup.get("model") or models.DEFAULT, {})
     return {
-        "product": PRODUCT, "version": __version__,
+        "product": PRODUCT, "version": __version__, "page": _page(),
         "start_with_windows": autostart_state,
         "groups": [{"id": g, "label": l, "help": h} for g, l, h in settings.GROUPS],
         "schema": settings.public_schema(),
@@ -78,7 +132,10 @@ def state() -> dict:
         "model": {"title": model.get("title"), "quant": model.get("quant"), "license": model.get("license"),
                   "files": setup.get("files") or {}, "prepared": setup.get("prepared") or {}},
         "models": _models(models, setup),
+        "models_later": [{"title": m["title"], "build_title": m["build_title"], "hf": models.hf_page(m)}
+                         for m in models.later()],
         "download": fetcher.state(),
+        "updates": updates.view(),
     }
 
 
@@ -117,7 +174,7 @@ def handle_get(h, path: str) -> bool:
     if not ACTIVE:
         return False
     if path == "/config":                      # the run config is written anew at each start: Advanced settings
-        h._json(404, {"error": {"message": "SumoServe keeps its settings in Advanced settings"}})
+        h._json(200, {"keys": []})
         return True
     if path in PICTURES:                       # the brand mark and icon (the server's /web/ route serves no PNG)
         body = (Path(__file__).resolve().parent / "web" / path[len("/web/"):]).read_bytes()
@@ -136,6 +193,11 @@ def handle_get(h, path: str) -> bool:
         if h._authorized():
             from sumorun import fetcher
             h._json(200, {"download": fetcher.state()})
+        return True
+    if path == "/sumorun/updates":
+        if h._authorized():
+            from sumorun import updates
+            h._json(200, {"updates": updates.view(), "page": _page()})
         return True
     if path != "/sumorun/state":
         return False
@@ -174,6 +236,37 @@ def _bench_save(run: dict) -> dict:
     return run
 
 
+def _from_host(h) -> bool:
+    tok = os.environ.get("SUMORUN_HOST_TOKEN", "")
+    return bool(tok) and hmac.compare_digest(h.headers.get("X-SumoServe-Host", ""), tok)
+
+
+def _updates(h, path: str, body: bytes) -> None:
+    from sumorun import updates
+    act, answer = path.rsplit("/", 1)[-1], {}
+    try:
+        req = json.loads(body or b"{}")
+        req = req if isinstance(req, dict) else {}
+        what = req.get("what") if req.get("what") in ("model", "parts") else "app"
+        if act == "check":
+            answer = {"answer": updates.check_now()}
+        elif act == "download":
+            updates.start_parts() if what == "parts" else updates.start_download()
+        elif act == "cancel":
+            updates.PARTS.cancel() if what == "parts" else updates.cancel()
+        elif act == "restart":
+            updates.restart(_busy, _end)
+        elif act == "close":
+            updates.close(what, str(req.get("which") or "")[:100])
+        else:
+            h._json(404, {"error": {"message": "not found"}})
+            return
+    except (ValueError, OSError) as e:
+        h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+        return
+    h._json(200, {**answer, "updates": updates.view(), "page": _page()})
+
+
 def handle_post(h, path: str) -> bool:
     if not ACTIVE:
         return False
@@ -185,14 +278,19 @@ def handle_post(h, path: str) -> bool:
         return False
     body = h._body()
     if path == "/sumorun/stop":
-        tok = os.environ.get("SUMORUN_HOST_TOKEN", "")
-        if not tok or not hmac.compare_digest(h.headers.get("X-SumoServe-Host", ""), tok):
+        if not _from_host(h):
             h._json(403, {"error": {"message": "only the SumoServe app stops the server"}})
             return True
         h._json(202, {"stopping": True})
         _end(0)
         return True
+    if path == "/sumorun/updates/restart" and _from_host(h):
+        _updates(h, path, body)
+        return True
     if not h._authorized() or not h._own_page("SumoServe's settings can be changed"):
+        return True
+    if path.startswith("/sumorun/updates/"):
+        _updates(h, path, body)
         return True
     if path == "/sumorun/bench/save":
         try:
@@ -250,7 +348,7 @@ def handle_post(h, path: str) -> bool:
         _end(RESTART_CODE)
         return True
     if path == "/sumorun/settings":
-        from sumorun import autostart, settings
+        from sumorun import autostart, settings, updates
         try:
             req = json.loads(body or b"{}")
             changes = dict(req.get("set") or {})
@@ -259,6 +357,8 @@ def handle_post(h, path: str) -> bool:
             res = settings.save(changes)
             if "start_with_windows" in changes:
                 autostart.apply(bool(settings.load()["values"]["start_with_windows"]))
+            if "check_updates" in changes:
+                updates.poke()
         except ValueError as e:
             h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             return True

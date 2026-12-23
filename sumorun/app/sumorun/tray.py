@@ -1,16 +1,16 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
-"""The notification-area icon while SumoServe runs. Left click opens the page; right click: Open SumoServe, Stop Sumo
-Run. Its tooltip says what runs. It never shows a notification, a balloon, a popup or a sound."""
+"""The notification-area icon while SumoServe runs. Left click opens the page; right click: Open SumoServe, Restart to
+update (when one is downloaded; the icon then has a dot), Stop SumoServe. Its tooltip says what runs. It never shows a notification, a balloon, a popup or a sound."""
 import threading
 
 import pystray
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from . import PRODUCT, paths
+from . import PRODUCT, paths, updates
 
 PHASE_WORDS = {
     "setup": "is setting up", "starting": "is starting", "loading": "is loading the model",
-    "restarting": "is restarting", "stopping": "is stopping", "stopped": "has stopped", "error": "has a problem",
+    "restarting": "is restarting", "updating": "is updating", "stopping": "is stopping", "stopped": "has stopped", "error": "has a problem",
 }
 
 
@@ -24,8 +24,10 @@ class Tray:
     def __init__(self, host):
         self.host = host
         img = Image.open(paths.TRAY_PNG) if paths.TRAY_PNG.is_file() else Image.new("RGBA", (64, 64), (91, 155, 255, 255))
+        self.plain, self.ready = img, ""
         menu = pystray.Menu(
             pystray.MenuItem(f"Open {PRODUCT}", self.open, default=True),
+            pystray.MenuItem("Restart to update", self.update, visible=lambda item: bool(self.ready)),
             pystray.MenuItem(f"Stop {PRODUCT}", self.stop),
         )
         self.icon = pystray.Icon("sumo-run", img, self.tooltip(), menu)
@@ -41,7 +43,21 @@ class Tray:
             return " · ".join(p for p in parts if p)[:127]
         return f"{PRODUCT} {PHASE_WORDS.get(h.phase, h.phase)}"[:127]
 
+    def _dotted(self) -> Image.Image:
+        img = self.plain.convert("RGBA").copy()
+        w, r = img.width, img.width * 3 // 16
+        ImageDraw.Draw(img).ellipse((w - 2 * r - 1, 1, w - 1, 2 * r + 1), fill=(16, 185, 129, 255))
+        return img
+
     def refresh(self):
+        ready = updates.tray_ready() if self.host.phase == "ready" else self.ready
+        if ready != self.ready:
+            self.ready = ready
+            try:
+                self.icon.icon = self._dotted() if ready else self.plain
+                self.icon.update_menu()
+            except Exception:  # noqa: BLE001 - the dot never stops the app
+                pass
         t = self.tooltip()
         if t != self._last:
             self._last = t
@@ -52,6 +68,9 @@ class Tray:
 
     def open(self, icon=None, item=None):
         threading.Thread(target=self.host.open_page, daemon=True).start()
+
+    def update(self, icon=None, item=None):
+        threading.Thread(target=self.host.restart_to_update, daemon=True).start()
 
     def stop(self, icon=None, item=None):
         def run():

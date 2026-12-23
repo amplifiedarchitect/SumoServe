@@ -2,6 +2,7 @@
 """The release's file list (people who know will want to see what the big downloads hold before they
 run them). Writes build/installer/SumoServe-<version>-files.md, the text of the release notes:
 
+    what is new in this version (its section of sumorun/WHATS_NEW.md)
     the setup and each engine archive: size and SHA-256
     every file inside each archive: size, SHA-256, and where it comes from
         NVIDIA's libraries: the version and NVIDIA's own download of it; the CUDA 12 ones are compared byte for byte
@@ -39,6 +40,7 @@ WHAT = {
     "sumoserve-engine.exe": "SumoServe's engine for Qwen4 models",
     "sumoserve-engine-fn.exe": "SumoServe's engine for Qwen3.8-Flash-Next",
     "sumoserve-engine-inkling.exe": "SumoServe's engine for Inkling-2-Mini",
+    "sumoserve-engine-nemochonk.exe": "SumoServe's engine for NemoChonk-Nano-95B-A7B",
     "cublas64_12.dll": "NVIDIA cuBLAS", "cublasLt64_12.dll": "NVIDIA cuBLASLt", "cudart64_12.dll": "NVIDIA CUDA runtime",
     "cublas64_13.dll": "NVIDIA cuBLAS", "cublasLt64_13.dll": "NVIDIA cuBLASLt",
 }
@@ -111,7 +113,7 @@ def cuda13_matches() -> dict:
 
 # archive (cuda13 / cuda12) -> file in it -> the build that made it (stage.py's sources)
 BUILT_FROM = {"cuda13": {"sumoserve-engine.exe": stage.ENGINE, "sumoserve-engine-fn.exe": stage.ENGINE_FN,
-                         "sumoserve-engine-inkling.exe": stage.ENGINE_INK},
+                         "sumoserve-engine-inkling.exe": stage.ENGINE_INK, "sumoserve-engine-nemochonk.exe": stage.ENGINE_NC},
               "cuda12": {"sumoserve-engine.exe": stage.ENGINE12, "sumoserve-engine-inkling.exe": stage.ENGINE12_INK}}
 
 
@@ -135,12 +137,25 @@ def git(*args) -> str:
     return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True).stdout.strip()
 
 
-def comments_only(a: str, b: str) -> bool:
-    """engine/ and the engine build script differ between commits a and b in comment lines only."""
-    for line in git("diff", "-U0", a, b, "--", "engine", "sumorun/scripts/engine_build.bat").splitlines():
-        if line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
+def whats_new(version: str) -> str:
+    text = (REPO / "sumorun" / "WHATS_NEW.md").read_text(encoding="utf-8")
+    part = re.search(rf"^## {re.escape(version)}\n(.+?)(?=^## |\Z)", text, re.S | re.M)
+    return part.group(1).strip() if part else sys.exit(f"sumorun/WHATS_NEW.md has no section {version}")
+
+
+NEMO = ("engine/src/nemochonk", "engine/include/sumoserve/nemochonk", "engine/tests/nemochonk")      # its own project
+SCRIPT = "sumorun/scripts/engine_build.bat"
+
+
+def same_source(a: str, b: str, program: str) -> bool:
+    """A program's own source differs between commits a and b in comment lines only, and the build script lost or changed
+    no code line (new lines are another engine's build mode)."""
+    own = [NEMO[0], NEMO[1]] if "nemochonk" in program else ["engine", *(f":(exclude){p}" for p in NEMO)]
+    for paths, signs in ((own, ("+", "-")), ([SCRIPT], ("-",))):
+        for line in git("diff", "-U0", a, b, "--", *paths).splitlines():
             body = line[1:].strip()
-            if body and not body.startswith(("//", "#", "rem ", ";")):
+            if line.startswith(signs) and not line.startswith(("+++", "---")) and body and \
+                    not body.startswith(("//", "#", "rem ", ";", "echo usage")):
                 return False
     return True
 
@@ -175,7 +190,7 @@ def main() -> None:
         if not re.fullmatch(r"[0-9a-f]{40}", args.public):
             sys.exit("--public takes the full 40-character commit")
         shown = eng = args.public[:9]
-    lines = [f"# SumoServe {version}: what is in this release", "",
+    lines = [f"# What's new in SumoServe {version}", "", whats_new(version), "", "# What is in this release", "",
              "**To install, download only `" + setup.name + "` and run it.** It installs SumoServe and downloads the "
              "one engine archive your graphics card needs; it checks that archive's SHA-256 (written into the setup) "
              "and stops if it does not match. Models are downloaded later, from Hugging Face, each file checked "
@@ -207,8 +222,8 @@ def main() -> None:
             else:
                 made = built_commit(tag, f)
                 if made and args.public:
-                    if not comments_only(made, commit):
-                        sys.exit(f"engine/ changed in code since {made[:9]} built {f['name']}: rebuild the engines first")
+                    if not same_source(made, commit, f["name"]):
+                        sys.exit(f"the source of {f['name']} changed in code since {made[:9]} built it: rebuild the engines first")
                     made = args.public
                 src = (f"{what}, built from commit `{made[:9]}` of this repository (`engine/`, `sumorun/scripts/engine_build.bat`)"
                        if made else

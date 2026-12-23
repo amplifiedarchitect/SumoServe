@@ -137,6 +137,12 @@ SCHEMA = [
          restart=False,
          help="Starts SumoServe in the background when you sign in to Windows (no window opens; the icon appears in "
               "the notification area)."),
+    dict(key="check_updates", group="app", label="Check for updates", kind="bool", default=True, restart=False,
+         help="SumoServe asks amplifiedarchitect.com for a new version, new models and newer engines when it starts and about "
+              "once an hour. The request holds its version number and nothing about you. A new version downloads when you "
+              "click Download. A newer engine for your model, or a small SumoServe update, downloads by itself and is used "
+              "when no model is loaded. Off: SumoServe asks and downloads nothing by itself. To update, use Check now in "
+              "the About tab."),
     # ---------------------------------------------------------------- Expert
     dict(key="extra_engine_args", group="extra", label="Extra engine arguments", kind="text", default="",
          restart=True, placeholder="none",

@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import SERVICE, paths, runcfg, settings, setup_flow
+from . import SERVICE, components, models, paths, runcfg, settings, setup_flow, updates
 
 RESTART_CODE = 75
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -115,24 +115,55 @@ class Host:
         self.setup_server = None
         return not self.stopping
 
+    def _components(self) -> None:
+        """Between two servers: what was downloaded comes into use, and this app reads that server folder's families."""
+        for what in components.apply() if updates.swaps() else ():
+            log("component in use:", what)
+        paths.SERVER_DIR = components.server_dir()
+        try:
+            models.load()
+        except Exception as e:  # noqa: BLE001 - whatever is wrong in it, the version before goes on
+            if not components.roll_back(repr(e), also="server"):
+                raise
+            log("server component not used:", repr(e))
+            paths.SERVER_DIR = components.server_dir()
+            models.load()
+
     def _run(self, open_when_ready: bool):
         paths.ensure_data_dirs()
+        updates.after_start()
+        self._components()
+        load = True
         if not setup_flow.ready():
             if not self._setup_phase(open_when_ready, "First start: setting up"):
                 return self.set_phase("stopped")
             open_when_ready = False
         while not self.stopping:
-            rc = self._serve_once(open_when_ready)
-            open_when_ready = False
+            rc = self._serve_once(open_when_ready, load)
+            open_when_ready, loads, load = False, load, True
             if self.stopping:
                 break
+            if rc == updates.UPDATE_CODE:
+                self._update()
+                continue
+            if rc == components.SWAP_CODE:         # the model was not loaded, and stays so
+                log("the server starts again with other components")
+                load = False
+                self.set_phase("restarting", "Starting the server")
+                continue
             if rc == RESTART_CODE:
                 log("restart asked by the page")
+                self._components()
                 if not setup_flow.ready():          # another model chosen, or a check asked: the setup page does it
                     self.setup = setup_flow.Setup()
                     if not self._setup_phase(False, "Setting up the model"):
                         break
                 self.set_phase("restarting", "Starting the server with the new settings")
+                continue
+            if components.on_trial("server"):
+                log("server component not used:", components.roll_back(f"the server ended with {rc}"))
+                load = loads
+                self.set_phase("restarting", "Starting the server")
                 continue
             self.crashes = [t for t in self.crashes if time.time() - t < 300] + [time.time()]
             if len(self.crashes) >= 3:
@@ -143,6 +174,34 @@ class Host:
             self.set_phase("restarting", f"The server stopped (exit {rc}); starting it again")
             time.sleep(2)
         self.set_phase("stopped")
+
+    def _update(self) -> None:
+        """The setup of a downloaded update, silent: it stops this app, replaces it and starts it again. When it ends
+        without that, this version goes on and the page says why."""
+        try:
+            proc = updates.install()
+        except (OSError, ValueError) as e:
+            log("update not started:", e)
+            return updates.install_failed(str(e))
+        log("update: the setup runs", proc.pid)
+        self.set_phase("updating", "Installing the update")
+        while not self.stopping and proc.poll() is None:
+            time.sleep(0.5)
+        for _ in range(20):                        # the setup's own copy goes on after its first process ends
+            if self.stopping:
+                return
+            time.sleep(0.5)
+        log("update: the setup ended with", proc.returncode)
+        updates.install_failed(f"The setup ended with code {proc.returncode}.")
+        self.set_phase("restarting", "Starting the server")
+
+    def restart_to_update(self) -> None:
+        """The tray's item: the same request the page makes."""
+        try:
+            http("POST", f"http://127.0.0.1:{self.port}/sumorun/updates/restart", body={},
+                 headers={"X-SumoServe-Host": self.token}, timeout=5)
+        except (OSError, ValueError) as e:
+            log("restart to update:", repr(e))
 
     def _failed(self, message: str, open_page: bool) -> None:
         """The server keeps stopping: the port shows why (the end of its log) with Try again, until the person
@@ -173,7 +232,8 @@ class Host:
             log("try again asked from the page")
             self.set_phase("restarting", "Trying again")
 
-    def _serve_once(self, open_when_ready: bool) -> int:
+    def _serve_once(self, open_when_ready: bool, load: bool = True) -> int:
+        self._components()
         vals = settings.load()["values"]
         self.port = int(vals["port"])
         argv, env = runcfg.write()
@@ -198,7 +258,7 @@ class Host:
             if h and h.get("service") == SERVICE:
                 self.health = h
                 if self.phase in ("starting", "restarting"):
-                    if vals["load_on_start"] and not h.get("loaded"):
+                    if load and vals["load_on_start"] and not h.get("loaded"):
                         self._load(vals)
                         self.set_phase("loading", "Loading the model")
                     else:
@@ -214,6 +274,8 @@ class Host:
                     self.on_change()
             elif self.phase in ("starting", "restarting") and time.time() - t0 > 180:
                 log("the server did not respond within 3 minutes")
+                if components.on_trial("server"):
+                    self._kill(self.proc)
             time.sleep(1.0 if self.phase != "ready" else 5.0)
         out.close()
         rc = self.proc.returncode
@@ -228,6 +290,10 @@ class Host:
             http("POST", f"http://127.0.0.1:{self.port}/load", headers=hdr, timeout=5)
         except (OSError, ValueError) as e:            # the load runs on; /health tells when it is done
             log("load request:", repr(e))
+
+    @staticmethod
+    def _kill(p) -> None:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
 
     # ------------------------------------------------------------------ stop
     def stop(self, timeout: float = 45.0):
@@ -249,8 +315,7 @@ class Host:
                 p.wait(timeout)
             except subprocess.TimeoutExpired:
                 log("the server did not stop in time: ending its process tree")
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True,
-                               creationflags=NO_WINDOW)
+                self._kill(p)
                 try:
                     p.wait(15)
                 except subprocess.TimeoutExpired:

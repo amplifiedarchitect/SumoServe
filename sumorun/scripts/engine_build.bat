@@ -13,7 +13,9 @@ rem "fn" also builds the other families (Qwen3.6, Ornith-1.5, Hy4-Flash GGUF in 
 rem sumoserve-hy4). "fn12" is the same with CUDA 12.9 for GTX 10 / Volta, into build\engine-fn-cuda12. Run "configure" first
 rem when a tree was configured before these flags.
 rem SUMORUN_JOBS sets the build's jobs (default 8).
-rem  engine_build.bat configure | build | vision | parity  [cuda12 | fn]
+rem A second argument "nc" builds NemoChonk-Nano-95B-A7B's engine into build\engine-nc: its own CMake project
+rem (engine\src\nemochonk, target ncx), copied as sumoserve-engine-nemochonk.exe; CUDA 13 only (RTX 20 and newer).
+rem  engine_build.bat configure | build | vision | parity  [cuda12 | fn | nc]
 setlocal EnableDelayedExpansion
 rem The repo folder, whole (D:\sumo-serve): a build folder CMake configured in another source folder is configured
 rem again here before it builds (:fresh), never left pointing at the old one.
@@ -43,6 +45,12 @@ if /i "%2"=="fn12" (
   set "VCVER=-vcvars_ver=14.44"
   set "EXTRA=-DSUMOSERVE_EXPERIMENTAL_SM60=ON"
   if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=61-real;70"
+) else if /i "%2"=="nc" (
+  set "ENG=engine-nc"
+  set "CUDA=D:\sumo-serve-tools\cuda13"
+  set "VCVER="
+  set "EXTRA="
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=75-real;86-real;89-real;120a"
 ) else if /i "%2"=="fn" (
   set "ENG=engine-fn"
   set "CUDA=D:\sumo-serve-tools\cuda13"
@@ -63,6 +71,7 @@ call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\
 set "PATH=%CUDA%\bin;%CUDA%\bin\x64;%PATH%"
 set "CUDA_PATH=%CUDA%"
 set "CUDAF=%CUDA:\=/%"
+if /i "%2"=="nc" goto :nc
 if /i "%1"=="configure" (
   call :fresh "%OUT%\%ENG%" "%ROOTF%/engine"
   cmake -S "%SRC%" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
@@ -99,7 +108,32 @@ if /i "%1"=="parity" (
   if "!FAIL!"=="1" exit /b 1
   exit /b 0
 )
-echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn]
+echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc]
+exit /b 2
+
+:nc
+rem NemoChonk: the standalone engine\src\nemochonk project; static MSVC runtime as the other engines (runs on other
+rem PCs), the CUDA runtime as a DLL beside it (the project links it shared on MSVC). CUDA 13's headers need MSVC's
+rem standard preprocessor (/Zc:preprocessor), which the project does not set itself.
+if /i "%1"=="configure" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine/src/nemochonk"
+  cmake -S "%SRC%\src\nemochonk" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+    -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DNCX_FLEET_RPATH=OFF ^
+    "-DCMAKE_CUDA_FLAGS=-Xcompiler=/Zc:preprocessor" ^
+    "-DCMAKE_CUDA_ARCHITECTURES=%SUMORUN_CUDA_ARCHS%" ^
+    -DCMAKE_CUDA_COMPILER=%CUDAF%/bin/nvcc.exe -DCUDAToolkit_ROOT=%CUDAF%
+  exit /b !ERRORLEVEL!
+)
+if /i "%1"=="build" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine/src/nemochonk"
+  if not exist "%OUT%\%ENG%\CMakeCache.txt" (call "%~f0" configure nc || exit /b 1)
+  cmake --build "%OUT%\%ENG%" --target ncx -j %SUMORUN_JOBS%
+  if errorlevel 1 exit /b 1
+  copy /y "%OUT%\%ENG%\ncx.exe" "%OUT%\%ENG%\sumoserve-engine-nemochonk.exe" >nul || exit /b 1
+  call :stamp "%OUT%\%ENG%"
+  exit /b 0
+)
+echo usage: engine_build.bat configure^|build nc
 exit /b 2
 
 :fresh

@@ -3,19 +3,17 @@
 prepare the files the engine reads, pick the settings for this PC. Each step is skipped when its result is there.
 
 Progress goes to a dict the setup page polls ({"step", "steps", "detail", "pct", "error", "done"}).
-The model's own preparation is the engine's (tools/qwen4_split_gguf.py, tools/iq_pack.py, tools/qwen4_mtp_rt.py,
-sumoserve_control.qwen4_family.write_uniform_profile), with the draft layer cut from the model's own file (no download).
+How a model is prepared is its family's (families/<family>.py in the server folder), with the engine's own tools.
 """
 import json
 import os
-import shutil
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import download, hardware, models, paths, settings
+from . import components, download, hardware, models, paths, settings, updates
 
 STEPS = ["Checking this PC", "Model files", "Checking the files", "Preparing the model", "Ready"]
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -62,7 +60,10 @@ class Setup:
 
     def _work(self):
         info = settings.setup_info()
-        model = models.CATALOG[info.get("model", models.DEFAULT)]
+        models.refresh()                         # the server may have read a newer list since this process started
+        model = models.CATALOG.get(info.get("model", models.DEFAULT))
+        if model is None:
+            raise RuntimeError(f"This SumoServe does not run {info['model']}. A SumoServe update brings it.")
         prep_dir = Path(info.get("prep_dir") or paths.DATA_DIR / "prepared")
         self.set(step=0, detail="Graphics card, memory and disk", pct=0, model={
             "title": model["title"], "quant": model["quant"], "description": model["description"],
@@ -81,6 +82,7 @@ class Setup:
         if bad:
             raise RuntimeError(hardware.refusal(bad))
         settings.save_setup(hardware=hw)
+        self._engine(model, hw)
 
         # 1. the model files: where the person said they are, or downloaded
         source = info.get("model_source")
@@ -182,79 +184,35 @@ class Setup:
             raise RuntimeError(f"{what} failed (exit {r.returncode}); details in {log}")
 
     def _prepare(self, model: dict, files: dict, prep: Path) -> dict:
-        if model["family"] == "qwen3.8-flash-next":
-            return self._prepare_fn(model, files, prep)
-        if model["family"] == "inkling-2-mini":
-            return self._prepare_ink(model, files, prep)
-        sys.path.insert(0, str(paths.SERVER_DIR))
-        from sumoserve_control import qwen4_family as q  # the engine's own model rules
-        prep.mkdir(parents=True, exist_ok=True)
-        trunk, pack, mtp, profile = prep / "trunk40.gguf", prep / "pack", prep / "mtp-rt-blk40", prep / "expert-profile-40x256.bin"
-        if not trunk.is_file():
-            self.set(detail="The model's main layers (about 20 GB, a few minutes)", pct=5)
-            tmp = trunk.with_name(trunk.name + ".part")
-            self._run_tool(["tools/qwen4_split_gguf.py", "--gguf", files["shard1"], "--out", tmp,
-                            *q.gguf_split_args(model["quant"])], "the main layers")
-            os.replace(tmp, trunk)
-        if not ((pack / "native_experts.txt").is_file() and (pack / "tokenizer" / "vocab.json").is_file()):
-            self.set(detail="The experts' index and the tokenizer", pct=55)
-            self._run_tool(["tools/iq_pack.py", "--gguf", trunk, "--out", pack, "--compat-bf16"], "the experts' index")
-        mtp_ok = (mtp / "dense.bin").is_file()
-        if not mtp_ok:
-            self.set(detail="The draft layer, from the model's own file", pct=80)
-            try:
-                self._run_tool(["tools/qwen4_mtp_rt.py", "--gguf", files["shard1"], "--out", mtp, "--experts", "native"],
-                               "the draft layer")
-                shutil.copyfile(paths.SERVER_DIR / "data" / "draft_vocab.bin", mtp / "draft_vocab.bin")
-                mtp_ok = True
-            except (RuntimeError, OSError):
-                shutil.rmtree(mtp, ignore_errors=True)      # the model runs without it (slower writing)
-        if not profile.is_file():
-            q.write_uniform_profile(profile, 40, 256, backend="cuda")
+        run = SimpleNamespace(step=lambda words, pct: self.set(detail=words, pct=pct), tool=self._run_tool, server=paths.SERVER_DIR,
+                              log=paths.LOGS / "setup.log")
+        made = models.FAMILIES[model["family"]].prepare(run, model["quant"], files, prep)
         self.set(pct=100, detail="Prepared")
-        return {"trunk": str(trunk), "pack": str(pack), "profile": str(profile), "mtp": str(mtp) if mtp_ok else "",
-                "quant": model["quant"], "family": "qwen4"}
+        return {**made, "quant": model["quant"], "family": model["family"]}
 
-    def _prepare_fn(self, model: dict, files: dict, prep: Path) -> dict:
-        """Qwen3.8-Flash-Next: the experts' index and tokenizer from its shards (the engine's own
-        iq_pack.py); the engine reads the experts from the shards where they are. A pack made before is used as is."""
-        pack = models.pack_dir(model, prep)
-        if not models.is_prepared(model, prep):
-            prep.mkdir(parents=True, exist_ok=True)
-            self.set(detail="The experts' index and the tokenizer", pct=10)
-            self._run_tool(["tools/iq_pack.py", "--gguf", files["shard1"], "--out", pack], "the experts' index")
-        self.set(pct=100, detail="Prepared")
-        return {"pack": str(pack), "quant": model["quant"], "family": model["family"]}
+    def _engine(self, model: dict, hw: dict):
+        """The model's engine program, when this PC lacks it or the components feed has a newer one."""
+        kind = hardware.engine_for(hw)
+        cid = components.engine_id(model["family"], kind)
+        have = components.engine(model["family"], model["engine"], kind).is_file()
+        if have and not (updates.enabled() and components.newer(cid)):
+            return
 
-
-    def _prepare_ink(self, model: dict, files: dict, prep: Path) -> dict:
-        """Inkling-2-Mini: only the tokenizer, from the model file's own manifest (its chat template) and the word list
-        downloaded beside it (the engine's tools/inkling_tokenizer.py); the engine reads the model and its picture reader
-        where they are."""
-        tok = models.pack_dir(model, prep) / "tokenizer"
-        if not (tok / "vocab.json").is_file():
-            self.set(detail="The tokenizer", pct=20)
-            prep.mkdir(parents=True, exist_ok=True)
-            self._run_tool(["-c", "import sys; sys.path.insert(0, 'tools'); import inkling_tokenizer as t; "
-                                  "t.convert_manifest(t.read_manifest(sys.argv[1]), sys.argv[2], tokenizer_json_path=sys.argv[3])",
-                            files["shard1"], tok, files["tokenizer"]],
-                           "the tokenizer")
-            if not (tok / "vocab.json").is_file():
-                raise RuntimeError(f"the tokenizer was not written to {tok}; details in {paths.LOGS / 'setup.log'}")
-        self.set(pct=100, detail="Prepared")
-        return {"tokenizer": str(tok), "quant": model["quant"], "family": model["family"]}
+        def prog(done, size, bps):
+            self.set(pct=100 * done / size, detail=f"Downloading the engine: {done / 1e6:.0f} of {size / 1e6:.0f} MB")
+        self.set(step=1, pct=0, detail="Downloading the engine")
+        try:
+            got = components.get([cid], progress=prog, stop=lambda: self._stop)
+        except (OSError, ValueError):
+            if not have:
+                raise
+            return                               # the one here goes on; the next check tries again
+        if not got and not have:
+            raise RuntimeError(f"The engine for {model['title']} is not on this PC. A SumoServe update brings it.")
 
 
 def ready() -> bool:
     info = settings.setup_info()
     prep = info.get("prepared") or {}
-    files = info.get("files") or {}
-    # Qwen4 reads its trunk; Flash-Next its pack (an older prepared record has no "family": Qwen4);
-    # Inkling-2-Mini its tokenizer and its one model file (no shard 2)
-    fam = prep.get("family", "qwen4")
-    if fam == "inkling-2-mini":
-        return bool(info.get("done") and prep.get("tokenizer") and Path(prep["tokenizer"]).exists()
-                    and files.get("shard1") and Path(files["shard1"]).is_file())
-    main = prep.get("trunk") if fam == "qwen4" else prep.get("pack")
-    return bool(info.get("done") and main and Path(main).exists()
-                and files.get("shard2") and Path(files["shard2"]).is_file())
+    family = models.FAMILIES.get(prep.get("family", "qwen4"))       # an older record has no "family": Qwen4
+    return bool(info.get("done") and family and family.ready(prep, info.get("files") or {}))

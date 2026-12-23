@@ -19,6 +19,8 @@ The models SumoServe offers in its model picker (Advanced settings > Model). Gen
 | [UD-Q5_K_XL](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) | Higher quality | 8 GB | 28.2 GB | 44.1 GB | No | Yes, 2026-12-21: GTX 1070 Ti 8 GB, RTX 3090 Ti 24 GB | Slow on 8 GB cards: about half the default's writing speed. Can miscount things in a picture. |
 | **Inkling-2-Mini** (Thinking Machines, looped mixture of experts: small and quick, pictures) | | | | | | | |
 | [SQ-10](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | Smaller model | 8 GB | 16 GB | 11.1 GB | No | Yes, 2026-12-20: RTX 3090 Ti 24 GB | - |
+| **NemoChonk-Nano-95B-A7B** (Mistral AI, 95B, 7B active: strong answers, tools, pictures) | | | | | | | |
+| [Ultra](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview) | Larger model | 8 GB | 56 GB | 52.5 GB | No | Yes, 2026-12-22: RTX 3090 Ti 24 GB | - |
 | **Qwen3.8-Flash-Next** (Alibaba (Qwen), 125B, 6B active: strongest answers, long reading) | | | | | | | |
 | [Q2_0](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF) | Larger model | 8 GB | 56 GB | 67.3 GB | No | Yes, 2026-12-19: RTX 3090 Ti 24 GB | - |
 

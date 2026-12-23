@@ -55,6 +55,12 @@
   background:var(--st-accent-tint);border:1px solid color-mix(in srgb,var(--st-accent) 35%,transparent);color:var(--st-ink)}
 .sr-banner svg{color:var(--st-accent);flex:none}
 .sr-banner span{flex:1}
+.sr-strip{flex:none;border-radius:0;border-width:0 0 1px;padding:6px var(--st-s-6);font-size:var(--st-fs-md)}
+.sr-strip .st-btn{height:32px;padding:0 14px}
+.sr-strip .st-btn--icon{width:32px;padding:0}
+.sr-strip .st-progress{flex:1;max-width:320px;height:6px}
+.sr-strip span.sr-strip__fit{flex:0 1 auto}
+#sr-check{height:30px;padding:0 12px;margin:-4px 0 -4px 6px;font-size:var(--st-fs-xs)}
 
 .sr-hero{display:grid;grid-template-columns:minmax(260px,auto) 1fr auto;align-items:center;gap:var(--st-s-6);
   padding:var(--st-s-4) var(--st-s-5)}

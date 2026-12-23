@@ -929,7 +929,7 @@ async function loadConfig() {
     }
     return `<label for="${id}" title="${esc(k.help)}">${esc(k.help)}<code>${esc(k.key)}</code></label>${input}`;
   }).join("");
-  $("cfg-card").hidden = false;
+  $("cfg-card").hidden = !cfgKeys.length;
 }
 function configValue(k, el) {
   const s = el.value.trim();

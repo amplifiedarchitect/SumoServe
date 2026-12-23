@@ -1,5 +1,5 @@
 {
-  "about": "SumoServe's approved models (bug list C3, 12-19). Each entry names its family (models.FAMILIES, default qwen4) and a build of a model the engine runs; its files, sizes, SHA-256 and Hugging Face source are read from the engine's own pins (sumoserve_control/qwen4_family.py; Flash-Next: models.FN_BUILDS), never copied here. 'tested' is filled only after a real run on SumoServe (load, answer, every compression level). Edit this file to add or retire a model; sumorun/scripts/catalog.py writes sumorun/MODELS.md and the site's page from it.",
+  "about": "SumoServe's approved models (bug list C3, 12-19). Each entry names its family (models.FAMILIES, default qwen4) and a build of a model the engine runs; its files, sizes, SHA-256 and Hugging Face source are read from the engine's own pins (sumoserve_control/qwen4_family.py; Flash-Next: models.FN_BUILDS), never copied here. 'tested' is filled only after a real run on SumoServe (load, answer, every compression level). 'published' (optional) is the day people are told of it (release_feeds.py). Edit this file to add or retire a model; sumorun/scripts/catalog.py writes sumorun/MODELS.md and the site's page from it.",
   "card_gib": 8,
   "card_note": "The graphics memory every listed build runs on (the engine keeps the experts in PC memory). The default was tested on a GTX 1070 Ti 8 GB.",
   "formats": "GGUF for the model families the engine runs (Qwen4-35B-A3B and Qwen3.8-Flash-Next in SumoServe's picker), plus the engine's own .sumoserve packs. Not EXL2 or AWQ. Safetensors only for draft models, which the engine packs itself.",
@@ -34,6 +34,9 @@
      "tested": {"on": "2026-12-19", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers, tools, benchmark runs"}, "known_issues": []},
     {"id": "inkling-2-mini-sq-10", "family": "inkling-2-mini", "build": "SQ-10", "group": "Smaller model",
      "summary": "The smallest download; reads pictures with its own reader.", "card_gib": 8, "memory_gb": 16,
-     "tested": {"on": "2026-12-20", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers"}, "known_issues": []}
+     "tested": {"on": "2026-12-20", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers"}, "known_issues": []},
+    {"id": "nemochonk-nano-95b-a7b-ultra", "family": "nemochonk", "build": "Ultra", "published": "2026-12-23", "group": "Larger model",
+     "summary": "Mistral 5 Nano: strong answers, tools and pictures; needs about 56 GB of video memory and PC memory together.",
+     "card_gib": 8, "memory_gb": 56, "tested": {"on": "2026-12-22", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers, tools, pictures, benchmark runs"}, "known_issues": []}
   ]
 }

@@ -1,5 +1,5 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
-"""Resumable, hash-checked downloads (the model files). Runs only when the person chose "Download" in setup.
+"""Resumable, hash-checked downloads (models, SumoServe's own updates), from the allowed hosts only.
 
 A file downloads to <name>.part; a stopped download goes on from where it stopped (HTTP Range). The SHA-256 is read
 over the whole file once it is complete; a mismatch deletes the .part and fails, so a damaged file is never used.
@@ -7,11 +7,43 @@ over the whole file once it is complete; a mismatch deletes the .part and fails,
 import hashlib
 import os
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import __version__, paths
+
 CHUNK = 8 << 20
-UA = "SumoServe-setup"
+UA = f"SumoServe/{__version__}"
+# our server (feeds), GitHub and its release files, Hugging Face and its file servers; a leading dot = any subdomain
+HOSTS = ("amplifiedarchitect.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+         "huggingface.co", ".huggingface.co", ".hf.co")
+
+
+def allowed(url: str) -> bool:
+    u = urllib.parse.urlsplit(url)
+    host = (u.hostname or "").lower()
+    if paths.TEST and u.scheme == "http" and host == "127.0.0.1":
+        return True
+    return u.scheme == "https" and u.port in (None, 443) and not u.username and \
+        any(host == h or (h.startswith(".") and host.endswith(h)) for h in HOSTS)
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed(newurl):
+            raise PermissionError(f"refused a redirect to {urllib.parse.urlsplit(newurl).hostname}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_Redirects)
+
+
+def open_url(url: str, headers: dict | None = None, timeout: float = 60):
+    if not allowed(url):
+        raise PermissionError(f"{urllib.parse.urlsplit(url).hostname} is not a download address SumoServe uses")
+    return _opener.open(urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})}), timeout=timeout)
 
 
 def sha256(path: Path, progress=None) -> str:
@@ -39,10 +71,10 @@ def fetch(url: str, dest: Path, size: int, digest: str, progress=None, stop=None
         part.unlink()
         have = 0
     tries = 0
+    step = min(CHUNK, max(256 << 10, size // 100))         # a small file's progress moves too
     while have < size:
-        req = urllib.request.Request(url, headers={"User-Agent": UA, **({"Range": f"bytes={have}-"} if have else {})})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with open_url(url, {"Range": f"bytes={have}-"} if have else None, timeout) as r:
                 if have and r.status != 206:          # the server ignored the range: start over
                     have = 0
                     part.unlink(missing_ok=True)
@@ -51,16 +83,18 @@ def fetch(url: str, dest: Path, size: int, digest: str, progress=None, stop=None
                     while True:
                         if stop and stop():
                             raise InterruptedError("download stopped")
-                        chunk = r.read(CHUNK)
+                        chunk = r.read(step)
                         if not chunk:
                             break
                         f.write(chunk)
                         have += len(chunk)
+                        if have > size:
+                            break
                         if progress:
                             dt = max(time.time() - t0, 1e-6)
                             progress(have, size, (have - got0) / dt)
             tries = 0
-        except InterruptedError:
+        except (InterruptedError, PermissionError):
             raise
         except OSError as e:
             tries += 1
@@ -69,6 +103,7 @@ def fetch(url: str, dest: Path, size: int, digest: str, progress=None, stop=None
             time.sleep(min(30, 2 ** tries))
             have = part.stat().st_size if part.exists() else 0
     if have != size:
+        part.unlink(missing_ok=True)
         raise OSError(f"{dest.name}: {have} bytes received, {size} expected")
     got = sha256(part, checking)
     if got != digest:

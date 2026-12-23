@@ -5,7 +5,7 @@ Install folder (APP_DIR), read-only after install:
     SumoServe.exe        the app (starts or opens SumoServe; hosts the tray icon)
     runtime\\           Python (python.exe, sumoserve-server.exe = the server's copy of python.exe)
     app\\sumorun\\      this package
-    server\\            the server and its tools (serve\\server.py, sumoserve_control\\, tools\\, data\\)
+    server\\            the server and its tools (serve\\server.py, families\\, sumoserve_control\\, tools\\, data\\)
     engine\\            sumoserve-engine.exe, sumoserve-vision.exe, the CUDA runtime files
     engine-cuda12\\     the engine for older cards (GTX 10 series, Volta; CUDA 12.9) and its CUDA 12 files
     assets\\            icons
@@ -45,7 +45,10 @@ def _data_dir() -> Path:
 APP_DIR = _app_dir()
 DATA_DIR = _data_dir()
 RUNTIME = APP_DIR / "runtime"
-SERVER_DIR = APP_DIR / "server"
+INSTALLED_SERVER = APP_DIR / "server"
+# the server folder in use: a component's (components.py) or the installed one; the app sets it, the server is told
+SERVER_DIR = Path(os.environ["SUMORUN_SERVER_DIR"]) if os.environ.get("SUMORUN_HOST") == "1" and \
+    os.environ.get("SUMORUN_SERVER_DIR") else INSTALLED_SERVER
 ENGINE_DIR = APP_DIR / "engine"
 ASSETS = APP_DIR / "assets"
 SETTINGS = DATA_DIR / "settings.json"
