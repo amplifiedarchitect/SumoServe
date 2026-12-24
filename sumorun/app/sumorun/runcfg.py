@@ -6,14 +6,21 @@ import os
 import shlex
 from types import SimpleNamespace
 
-from . import components, compression, hardware, models, paths, settings
+from . import components, compression, hardware, models, paths, settings, setup_flow
 
 
 def build(vals: dict | None = None, setup: dict | None = None) -> tuple[dict, list, dict]:
     """(run config, server argv after server.py, environment additions)"""
     st = settings.load()
     vals = vals or st["values"]
-    setup = setup or st["setup"]
+    if setup is None and setup_flow.later():     # no model connected: the page and its settings, no engine
+        return {}, _argv(vals, "none"), _env(vals)
+    cfg = _config(vals, setup or st["setup"])
+    # tests: the server's stand-in engine (no model, no GPU)
+    return cfg, _argv(vals, "mock" if os.environ.get("SUMORUN_ENGINE") == "mock" else "sumoserve"), _env(vals)
+
+
+def _config(vals: dict, setup: dict) -> dict:
     prep, files, hw = setup["prepared"], setup["files"], setup.get("hardware") or {}
     family = models.FAMILIES[prep.get("family", "qwen4")]
     # an older card (GTX 10 series, Volta) runs the CUDA 12 engine; the picture reader stays engine\\'s (CPU)
@@ -48,30 +55,34 @@ def build(vals: dict | None = None, setup: dict | None = None) -> tuple[dict, li
     if run["vision_model"]:
         cfg["vision"] = {"exe": str(paths.VISION_EXE), "mmproj": files["mmproj"], "model": run["vision_model"],
                          "gpu": False, "max_tokens": 300, "threads": max(2, min(8, (os.cpu_count() or 8) // 2))}
+    return cfg
 
+
+def _argv(vals: dict, engine: str) -> list:
     host = "0.0.0.0" if vals["network"] == "lan" else "127.0.0.1"
-    argv = ["--engine", "sumoserve", "--config", str(paths.RUN_CONFIG), "--port", str(int(vals["port"])),
-            "--host", host, "--offline", "--lazy", "--parallel", str(int(vals["parallel"]))]
-    if vals.get("max_queue") is not None:
-        argv += ["--max-queue", str(int(vals["max_queue"]))]
-    if vals.get("queue_timeout") is not None:
-        argv += ["--queue-timeout", f"{float(vals['queue_timeout']):g}"]
+    argv = ["--engine", engine, "--port", str(int(vals["port"])), "--host", host, "--offline"]
+    if engine == "sumoserve":
+        argv += ["--config", str(paths.RUN_CONFIG), "--lazy", "--parallel", str(int(vals["parallel"]))]
+        if vals.get("max_queue") is not None:
+            argv += ["--max-queue", str(int(vals["max_queue"]))]
+        if vals.get("queue_timeout") is not None:
+            argv += ["--queue-timeout", f"{float(vals['queue_timeout']):g}"]
     if vals.get("extra_server_args"):
         argv += shlex.split(vals["extra_server_args"], posix=False)
+    return argv
+
+
+def _env(vals: dict) -> dict:
     # the engine's own per-user state (process records, tuning) in SumoServe's folder, never shared with another
     # SumoServe on the PC: the engine keeps that state under %LOCALAPPDATA% and %APPDATA%
     home = paths.DATA_DIR / "engine-state"
-    if os.environ.get("SUMORUN_ENGINE") == "mock":     # tests: the server's stand-in engine (no model, no GPU)
-        argv = ["--engine", "mock", "--port", str(int(vals["port"])), "--host", host, "--offline"]
-        if vals.get("extra_server_args"):
-            argv += shlex.split(vals["extra_server_args"], posix=False)
     env = {"LOCALAPPDATA": str(home / "Local"), "APPDATA": str(home / "Roaming"),
            "SUMORUN_HOST": "1", "SUMORUN_APP_DIR": str(paths.APP_DIR), "SUMORUN_DATA_DIR": str(paths.DATA_DIR),
            "SUMORUN_SERVER_DIR": str(paths.SERVER_DIR),
            "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", **({"SUMORUN_TEST": "1"} if paths.TEST else {})}
     if vals.get("api_key"):
         env["SUMOSERVE_API_KEY"] = vals["api_key"]
-    return cfg, argv, env
+    return env
 
 
 def write() -> tuple[list, dict]:

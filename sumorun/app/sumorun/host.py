@@ -134,7 +134,7 @@ class Host:
         updates.after_start()
         self._components()
         load = True
-        if not setup_flow.ready():
+        if not (setup_flow.ready() or setup_flow.later()):
             if not self._setup_phase(open_when_ready, "First start: setting up"):
                 return self.set_phase("stopped")
             open_when_ready = False
@@ -154,7 +154,7 @@ class Host:
             if rc == RESTART_CODE:
                 log("restart asked by the page")
                 self._components()
-                if not setup_flow.ready():          # another model chosen, or a check asked: the setup page does it
+                if not (setup_flow.ready() or setup_flow.later()):   # another model chosen, or a check asked: the setup page does it
                     self.setup = setup_flow.Setup()
                     if not self._setup_phase(False, "Setting up the model"):
                         break
@@ -258,7 +258,7 @@ class Host:
             if h and h.get("service") == SERVICE:
                 self.health = h
                 if self.phase in ("starting", "restarting"):
-                    if load and vals["load_on_start"] and not h.get("loaded"):
+                    if load and vals["load_on_start"] and not h.get("loaded") and not h.get("no_model"):
                         self._load(vals)
                         self.set_phase("loading", "Loading the model")
                     else:

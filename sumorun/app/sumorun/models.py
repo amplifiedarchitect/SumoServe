@@ -136,8 +136,8 @@ def is_prepared(model: dict, prep: Path) -> bool:
 
 
 def prep_dir_for(model_id: str, base: Path) -> Path:
-    """Each model's prepared files in their own folder; the default keeps the folder it always had."""
-    return base if model_id == DEFAULT else base / model_id
+    """Each model's prepared files in their own folder; an older install has the default model's in the base itself."""
+    return base if model_id == DEFAULT and (base / "trunk40.gguf").is_file() else base / model_id
 
 
 try:

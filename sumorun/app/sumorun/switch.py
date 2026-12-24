@@ -1,22 +1,122 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
-"""Choose another model, or check the files of this one. Both only change the setup record and ask
-for a restart: the host then runs the setup page (setup_flow), which downloads what is missing, checks every file's
-SHA-256 and prepares the model, with its progress on the page. A model prepared before is ready again in seconds:
-each model keeps its prepared files in its own folder (models.prep_dir_for), and files already on the PC are used
-where they are, never fetched twice."""
+"""The model in use and where the models are. Choose another one, or check the files of this one: both only change the
+setup record and ask for a restart; the host then runs the setup page (setup_flow), which downloads what is missing,
+checks every file's SHA-256 and prepares the model, with its progress on the page. A model prepared before is ready
+again in seconds: each model keeps its prepared files in its own folder (prep_dir), and files already on the PC are
+used where they are, never fetched twice.
+
+Folders: SumoServe downloads into one (model_dir) and keeps the prepared copies beside it (prep_base); the ones used
+before (model_dirs, prep_bases) and the person's own folders (model_folder, model_folders) are still searched."""
 import json
+import os
+import shutil
 from pathlib import Path
 
 from . import models, paths, settings
 
+SMALL = 100 << 20
 
-def _on_disk(model: dict, info: dict) -> dict:
+def default_dir() -> Path:
+    return paths.DATA_DIR / "models"
+
+
+def prep_base_for(folder: Path) -> Path:
+    """The prepared copies are as large as the downloads: they go to the same drive."""
+    return paths.DATA_DIR / "prepared" if folder == default_dir() else folder / "prepared"
+
+
+def _unique(folders) -> list:
+    return list(dict.fromkeys(Path(f) for f in folders if f))
+
+
+def own_folders(info: dict) -> list:
+    """The folders SumoServe downloads into: the one in use first."""
+    return _unique([info.get("model_dir") or default_dir(), *(info.get("model_dirs") or []), default_dir()])
+
+
+def their_folders(info: dict) -> list:
+    """The folders the person pointed SumoServe at."""
+    return _unique([info.get("model_folder"), *(info.get("model_folders") or [])])
+
+
+def prep_bases(info: dict) -> list:
+    """The folders the prepared copies are in: the one in use first."""
+    first = info.get("prep_base") or (info.get("prep_dir") if (info.get("model") or models.DEFAULT) == models.DEFAULT else "")
+    return _unique([first, *(info.get("prep_bases") or []), paths.DATA_DIR / "prepared"])
+
+
+def prep_dir(model_id: str, info: dict) -> Path:
+    """Where the model is prepared, else where it will be."""
+    dirs = [models.prep_dir_for(model_id, b) for b in prep_bases(info)]
+    return next((d for d in dirs if models.is_prepared(models.CATALOG[model_id], d)), dirs[0])
+
+
+def current(info: dict) -> str | None:
+    """The model in use, or the one being set up; None until one is chosen."""
+    return None if info.get("later") else info.get("model") or models.DEFAULT
+
+
+def usable_folder(path: str) -> Path:
+    """The folder a person chose, made when it is new; ValueError in words when it cannot be used."""
+    p = Path(os.path.expandvars(str(path or "").strip().strip('"')))
+    if not p.is_absolute():
+        raise ValueError("Enter a full folder path, for example D:\\Models.")
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        probe = p / ".sumoserve-write-test"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError as e:
+        raise ValueError(f"SumoServe cannot write to {p}: {e.strerror or e}. Choose another folder.") from None
+    return p
+
+
+def _download_to(info: dict, folder: Path) -> dict:
+    base = prep_base_for(folder)
+    return {"model_dir": str(folder), "model_dirs": [str(d) for d in own_folders(info) if d != folder],
+            "prep_base": str(base), "prep_bases": [str(b) for b in prep_bases(info) if b != base]}
+
+
+def _look_in(info: dict, folders: list) -> dict:
+    """The folders join the person's, but for SumoServe's own."""
+    mine = own_folders(info)
+    return {"model_folder": str(folders[0]),
+            "model_folders": [str(d) for d in _unique([*folders[1:], *their_folders(info)]) if d != folders[0] and d not in mine]}
+
+
+def set_download_folder(path: str) -> dict:
+    """Where the next models go; the ones on this PC stay where they are and stay listed."""
+    return settings.save_setup(**_download_to(settings.setup_info(), usable_folder(path)))
+
+
+def choose(source: str, folder: str = "", model_id: str = "", prepared: str = "", first: bool = False) -> bool:
+    """The model and its source, from the setup page or the installer (first=True: only while no model is set up).
+    source: download, folder (files the person has) or ask (nothing chosen: the setup page asks)."""
+    info = settings.setup_info()
+    if first and (info.get("done") or info.get("prepared") or info.get("switched_from")):
+        return False
+    new = {**info, "model_source": None if source == "ask" else source, "later": False}
+    if model_id in models.CATALOG:
+        new.update(model=model_id, model_entry=models.feed_entry(model_id), files={}, prepared={}, done=False)
+    if folder and source == "folder":
+        new.update(_look_in(info, [Path(folder)]))
+        base = prep_base_for(Path(folder))       # the prepared copy goes to the drive the person's files are on
+        try:
+            usable_folder(str(base))
+            new.update(prep_base=str(base), prep_bases=[str(b) for b in prep_bases(info) if b != base])
+        except ValueError:                       # a folder that is only read
+            pass
+    elif folder and Path(folder) != own_folders(info)[0]:
+        new.update(_download_to(info, Path(folder)))
+    new.update(prep_base=prepared or str(prep_bases(new)[0]))
+    settings.save_setup(**{**new, "prep_dir": str(prep_dir(new.get("model") or models.DEFAULT, new))})
+    return True
+
+
+def on_disk(model: dict, info: dict) -> dict:
     """role -> path of each of the model's files already on the PC (same name and size): the folders the files of
-    the current model are in, the download folder and the person's own model folder."""
-    dirs = [Path(p).parent for p in (info.get("files") or {}).values() if p]
-    dirs += [Path(info.get("model_dir") or paths.DATA_DIR / "models")]
-    if info.get("model_folder"):
-        dirs.append(Path(info["model_folder"]))
+    the current model are in, the download folders and the person's own model folders."""
+    dirs = _unique([Path(p).parent for p in (info.get("files") or {}).values() if p] + own_folders(info) + their_folders(info))
     found = {}
     for f in model["files"]:
         for d in dirs:
@@ -40,22 +140,109 @@ def _on_disk(model: dict, info: dict) -> dict:
     return found
 
 
+def complete(model: dict, have: dict) -> bool:
+    """The model's own files are here; a small one that goes with them (tokenizer, template) SumoServe gets itself."""
+    large = [f for f in model["files"] if f["bytes"] >= SMALL] or model["files"]
+    return all(f["role"] in have for f in large)
+
+
+def scan(folder: Path) -> dict:
+    """size -> the model files of that size in a folder and all below it."""
+    by_size: dict = {}
+    names_used = {f["name"] for m in models.CATALOG.values() for f in m["files"]}
+    for d, _, names in os.walk(folder):
+        for n in names:
+            if n in names_used or n.lower().endswith((".gguf", ".sumoserve")):
+                p = Path(d) / n
+                try:
+                    by_size.setdefault(p.stat().st_size, []).append(p)
+                except OSError:
+                    continue
+    return by_size
+
+
+def match(model: dict, by_size: dict, renamed: bool = True) -> dict:
+    """role -> path of the model's files in a scan(), by size and name; renamed: a file of that size under another
+    name counts too (its SHA-256 is checked before it is used)."""
+    got = {}
+    for f in model["files"]:
+        same = by_size.get(f["bytes"], [])
+        hit = next((p for p in same if p.name == f["name"]), same[0] if same and renamed else None)
+        if hit is not None:
+            got[f["role"]] = str(hit)
+    return got
+
+
+def connect_folder(path: str) -> list:
+    """Look for models in a folder the person has; the complete ones join the list. Their ids."""
+    folder = Path(os.path.expandvars(str(path or "").strip().strip('"')))
+    if not folder.is_dir():
+        raise ValueError(f"The folder {folder} does not exist.")
+    info, by_size = settings.setup_info(), scan(folder)
+    found = {}
+    for mid, m in models.CATALOG.items():
+        if models.offered(mid, hw=info.get("hardware")):
+            got = match(m, by_size, renamed=False)
+            if complete(m, got):
+                found[mid] = got
+    if not found:
+        raise ValueError(f"No model that SumoServe runs is in {folder}. All its large files must be there.")
+    settings.save_setup(**_look_in(info, _unique([folder, *(Path(p).parent for got in found.values() for p in got.values())])))
+    return list(found)
+
+
+def note_fetched(path) -> None:
+    """SumoServe downloaded this file: Remove may delete it, also from a folder the person chose."""
+    have = settings.setup_info().get("fetched") or []
+    if str(path) not in have:
+        settings.save_setup(fetched=[*(p for p in have if Path(p).is_file()), str(path)])
+
+
+def _drive(p: Path) -> Path:
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    return p
+
+
+def space_problem(model: dict, info: dict, have: dict) -> str | None:
+    """Why the model does not fit on the chosen drives (its download, and the copy SumoServe prepares), or None."""
+    into, prep = own_folders(info)[0], prep_dir(model["id"], info)
+    need: dict = {}
+    for f in model["files"]:
+        if f["role"] not in have:
+            part = into / (f["name"] + ".part")
+            size = f["bytes"] - (part.stat().st_size if part.is_file() else 0)
+            need[into] = need.get(into, 0) + size
+    if not models.is_prepared(model, prep):
+        need[prep] = need.get(prep, 0) + int(model["prepared_gb"] * 1e9)
+    drives: dict = {}
+    for folder, size in need.items():
+        at = _drive(folder)
+        if not at.exists():
+            return f"The drive of {folder} is not on this PC. Choose another folder."
+        dev = at.stat().st_dev
+        drives[dev] = (at, drives.get(dev, (at, 0))[1] + size)
+    for at, size in drives.values():
+        free = shutil.disk_usage(at).free
+        if free < size + (2 << 30):
+            return (f"Not enough space on {at.anchor or at}: {model['title']} {model['build_title']} needs {size / 1e9:.0f} GB, "
+                    f"{free / 1e9:.0f} GB is free. Choose a folder on another drive, or a smaller model.")
+    return None
+
+
 def use(model_id: str) -> dict:
     info = settings.setup_info()
-    if not models.offered(model_id, info.get("model") or models.DEFAULT, info.get("hardware")):
+    if not models.offered(model_id, current(info), info.get("hardware")):
         raise ValueError(f"SumoServe has no model {model_id!r}")
     model = models.CATALOG[model_id]
-    current = info.get("model") or models.DEFAULT
-    base = Path(info.get("prep_base") or (info.get("prep_dir") if current == models.DEFAULT else "")
-                or paths.DATA_DIR / "prepared")
-    files = _on_disk(model, info)
+    files = on_disk(model, info)
     source = info.get("model_source")
     if len(files) < len(model["files"]):
         source = "download"                  # what is missing comes from Hugging Face, checked file by file
-    return settings.save_setup(model=model_id, files=files, prepared={}, done=False, model_source=source,
-                               model_entry=models.feed_entry(model_id),
-                               prep_base=str(base), prep_dir=str(models.prep_dir_for(model_id, base)),
-                               switched_from=current)
+    return settings.save_setup(model=model_id, files=files, prepared={}, done=False, later=False,
+                               model_source=source or "folder", model_entry=models.feed_entry(model_id),
+                               prep_base=str(prep_bases(info)[0]), prep_dir=str(prep_dir(model_id, info)),
+                               switched_from=current(info))
 
 
 def verify() -> dict:
@@ -92,32 +279,31 @@ def remove(model_id: str) -> dict:
     Deleted only inside SumoServe's own folders: the download folder and the prepared folder. A file in the person's
     own model folder is never deleted (unless that folder is SumoServe's own), a file another model on this PC also
     uses stays (the shared second shards, the picture reader), and the running model cannot be removed."""
-    import shutil
     info = settings.setup_info()
-    current = info.get("model") or models.DEFAULT
+    now = current(info)
     model = models.CATALOG.get(model_id)
     if model is None:
         raise ValueError(f"SumoServe has no model {model_id!r}")
-    if model_id == current:
+    if model_id == now:
         raise ValueError(f"{model['build_title']} is the model running. Switch to another model first.")
     data = paths.DATA_DIR.resolve()
-    ours = [(data / "models").resolve()] + ([Path(info["model_dir"]).resolve()] if info.get("model_dir") else [])
-    theirs = Path(info["model_folder"]).resolve() if info.get("model_folder") else None
-    if theirs is not None and _inside(theirs, data):
-        theirs = None                            # the person pointed at SumoServe's own folder: it is still ours
-    base = Path(info.get("prep_base") or (info.get("prep_dir") if current == models.DEFAULT else "")
-                or paths.DATA_DIR / "prepared").resolve()
+    ours = [d.resolve() for d in own_folders(info)]
+    # the person pointed at SumoServe's own folder: it is still ours
+    theirs = [d for d in (f.resolve() for f in their_folders(info)) if not _inside(d, data)]
+    fetched = {str(Path(p).resolve()) for p in info.get("fetched") or []}
+    prep = prep_dir(model_id, info).resolve()
+    base = next(b for b in (p.resolve() for p in prep_bases(info)) if prep == b or prep.parent == b)
     keep = {str(Path(p).resolve()) for p in (info.get("files") or {}).values() if p}
     for oid, other in models.CATALOG.items():
         if oid == model_id:
             continue
-        have = _on_disk(other, info)
-        if oid == current or len(have) == len(other["files"]) or models.is_prepared(other, models.prep_dir_for(oid, base)):
+        have = on_disk(other, info)
+        if oid == now or complete(other, have) or models.is_prepared(other, prep_dir(oid, info)):
             keep |= {str(Path(p).resolve()) for p in have.values()}
     freed, gone, count = 0, set(), 0
-    for p in _on_disk(model, info).values():
+    for p in on_disk(model, info).values():
         q = Path(p).resolve()
-        if str(q) in keep or not any(_inside(q, d) for d in ours) or (theirs is not None and _inside(q, theirs)):
+        if str(q) in keep or str(q) not in fetched and (not any(_inside(q, d) for d in ours) or any(_inside(q, t) for t in theirs)):
             continue
         freed += q.stat().st_size
         q.unlink()
@@ -128,8 +314,7 @@ def remove(model_id: str) -> dict:
                 d.rmdir()
             else:
                 break
-    prep = models.prep_dir_for(model_id, base).resolve()
-    if prep.is_dir() and _inside(prep, base):
+    if prep.is_dir():
         if prep != base:
             items = [prep]
         elif _inside(base, data):                # the default model's prepared files sit in the base folder itself

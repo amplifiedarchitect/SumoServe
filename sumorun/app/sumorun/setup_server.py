@@ -4,7 +4,8 @@ where the model comes from when the installer did not say, and shows the files b
 setup is done the host stops this and starts the server on the same port; the page then loads the real one.
 
     GET  /                the setup page          GET /health   {"service": "sumo-run", "setup": true}
-    GET  /setup/status    the progress           POST /setup/start {"source": "folder"|"download", "folder": ...}
+    GET  /setup/status    the progress           POST /setup/start {"source": "folder"|"download", "folder": ..., "model": id}
+    POST /setup/skip      no model now: SumoServe starts without one
     POST /setup/retry     after the server kept stopping: start it again (the failure page's Try again);
                           {"reset": true} first puts the server's settings back to their defaults
     POST /setup/pick-folder  {"start": folder, "title": ...}: Windows' Select Folder dialog on this PC (the page's
@@ -17,7 +18,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import SERVICE, __version__, folder_dialog, paths, settings
+from . import SERVICE, __version__, folder_dialog, paths, settings, switch
 
 HERE = Path(__file__).resolve().parent
 
@@ -53,7 +54,7 @@ def _handler(setup, on_retry=None):
                 snap = setup.snapshot()
                 info = settings.setup_info()
                 snap["choice"] = {"source": info.get("model_source"), "folder": info.get("model_folder") or "",
-                                  "model_dir": info.get("model_dir") or str(paths.DATA_DIR / "models")}
+                                  "model": info.get("model"), "model_dir": str(switch.own_folders(info)[0])}
                 snap["version"] = __version__
                 return self._json(200, snap)
             if path.startswith(("/web/", "/fonts/")):                # the page's files and its font (tokens.css: ../fonts/)
@@ -78,13 +79,20 @@ def _handler(setup, on_retry=None):
                 src = req.get("source")
                 if src not in ("folder", "download", None):
                     return self._json(400, {"error": {"message": "source: folder or download"}})
-                if src == "folder" and not str(req.get("folder") or "").strip():
+                folder = str(req.get("folder") or "").strip().strip('"')
+                if src == "folder" and not folder:
                     return self._json(400, {"error": {"message": "Enter the folder that contains the model files."}})
-                kw = {"source": src, "folder": str(req.get("folder") or "").strip().strip('"')} if src else {}
-                if src == "download" and req.get("model_dir"):
-                    kw["model_dir"] = str(req["model_dir"]).strip().strip('"')
-                setup.start(**kw)
+                try:
+                    if src == "download" and folder:
+                        folder = str(switch.usable_folder(folder))
+                except ValueError as e:
+                    return self._json(400, {"error": {"message": str(e)}})
+                setup.start(src or "", folder, str(req.get("model") or ""))
                 return self._json(202, {"started": True})
+            if self.path.split("?")[0] == "/setup/skip":
+                if not setup.skip():
+                    return self._json(409, {"error": {"message": "SumoServe is working on the model."}})
+                return self._json(202, {"skipped": True})
             if self.path.split("?")[0] == "/setup/pick-folder":
                 try:
                     req = json.loads(body or b"{}")

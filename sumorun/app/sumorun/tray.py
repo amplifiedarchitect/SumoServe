@@ -38,7 +38,9 @@ class Tray:
         if h.phase == "ready":
             model = "Qwen4-35B-A3B" if (h.health.get("model") or "").startswith("qwen4") else (h.health.get("model") or "")
             parts = [f"{PRODUCT} is running", model, _ctx_words(h.health.get("max_context"))]
-            if h.health and not h.health.get("loaded"):
+            if h.health.get("no_model"):
+                parts = [f"{PRODUCT} is running", "no model connected"]
+            elif h.health and not h.health.get("loaded"):
                 parts.append("model unloaded until the next message")
             return " · ".join(p for p in parts if p)[:127]
         return f"{PRODUCT} {PHASE_WORDS.get(h.phase, h.phase)}"[:127]

@@ -307,6 +307,7 @@ function imageLive(live) {
   if (state === "reading" || state === "generating") return false;
   return imageBusy;
 }
+const noModel = () => !!(window.SumoServe && SumoServe.noModel());      // SumoServe: runs without a model
 function paintLive() { if (lastMetrics) render(lastMetrics); }
 function turnBlocksUnload(live) {
   const state = (live && live.state) || "";
@@ -324,6 +325,7 @@ function modelButton(live) {
   const metricsBusy = state === "reading" || state === "generating" || (live && live.queued > 0);
   const imageNow = imageLive(live);
   const unload = tr("model.unload", "Unload");
+  if (noModel()) return setModelButton(tr("model.load", "Load"), "No model connected", true);
   if (state === "unloaded") {
     if (imageNow) return setModelButton(tr("model.loading", "Loading…"), tr("model.imageLoading", "An image is already loading the model"), true);
     if (pageBusy()) return setModelButton(tr("model.loading", "Loading…"), tr("model.replyLoading", "A reply is already loading the model"), true);
@@ -431,6 +433,8 @@ function render(m) {
     setPill("reading", pct != null ? tr("pill.readingPct", "Reading prompt · {pct}%", {pct}) : tr("pill.reading", "Reading prompt"));
   } else if (live.state === "generating") {
     setPill("generating", tr("pill.generating", "Generating · {rate} tok/s", {rate: fmt(live.tok_s, 1)}));
+  } else if (noModel()) {
+    setPill("idle", "No model");
   } else if (live.state === "unloaded") {
     setPill("idle", tr("pill.unloaded", "Unloaded"));
   } else {

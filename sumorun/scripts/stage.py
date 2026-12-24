@@ -34,6 +34,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -383,6 +384,35 @@ def git(*args: str) -> str:
     return subprocess.run([*cmd, *args], capture_output=True, text=True, check=True).stdout
 
 
+def installer_models(out: Path) -> int:
+    """models.iss: the models of the setup's model page, from the app's own list, without what a feed added on this PC."""
+    code = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from sumorun import models
+print(json.dumps([{**{k: m[k] for k in ("id", "title", "build_title", "summary", "engine", "prepared_gb")},
+                   "memory_gb": m.get("memory_gb"), "file": m["files"][0]["name"], "download_gb": models.download_gb(m)}
+                  for m in models.CATALOG.values() if m["tested"]]))"""
+    with tempfile.TemporaryDirectory() as empty:
+        got = subprocess.run([sys.executable, "-c", code, str(REPO / "sumorun" / "app")], capture_output=True, text=True, check=True,
+                             env={**os.environ, "SUMORUN_DATA_DIR": empty, "SUMORUN_APP_DIR": str(DIST)})
+    rows = json.loads(got.stdout.splitlines()[-1])
+
+    def text(s) -> str:
+        return "'" + str(s).replace("'", "''") + "'"
+    lines = ["{ written by sumorun/scripts/stage.py: the models of the model page }", "procedure AddModels();", "begin"]
+    for i, m in enumerate(rows):
+        title = f"{m['title']} {m['build_title']}, {m['download_gb']:g} GB" + (" (recommended)" if i == 0 else "")
+        about = m["summary"] + (f" {m['memory_gb']} GB of memory, card and PC combined."
+                                if m["memory_gb"] and "GB" not in m["summary"] else "")
+        old = (DIST / "engine-cuda12" / m["engine"]).is_file()
+        lines.append(f"  AddModel({text(m['id'])}, {text(title)}, {text(about)}, {text(m['file'])}, "
+                     f"{round(m['download_gb'] * 10)}, {round(m['prepared_gb'] * 10)}, {old});")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\ufeff" + "\n".join([*lines, "end;"]) + "\n", encoding="utf-8")
+    return len(rows)
+
+
 def main() -> None:
     if not LAUNCHER.is_file():
         fail(f"missing {LAUNCHER} (run sumorun/launcher/build_launcher.bat)")
@@ -397,12 +427,13 @@ def main() -> None:
     dlls12 = stage_engine12(DIST / "engine-cuda12")
     stage_assets(DIST / "assets", DIST / "server" / "serve" / "web")
     n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime")
+    n_models = installer_models(DIST_ROOT.parent / "installer" / "models.iss")
     m = manifest(DIST)
     m["commit"] = git("rev-parse", "HEAD").strip()        # the release's file list names it (release_files.py)
     m["uncommitted"] = len(git("status", "--porcelain", "--untracked-files=no").splitlines())
     (DIST_ROOT / "manifest.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
     print(f"staged {DIST}: {m['files']} files, {m['bytes'] / 2**30:.2f} GiB; server files {n_server}; "
-          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; python packages {n_pkgs}")
+          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; python packages {n_pkgs}; models in the setup {n_models}")
 
 
 if __name__ == "__main__":

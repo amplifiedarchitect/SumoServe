@@ -115,7 +115,7 @@ def engine_for(hw: dict) -> str:
     return "cuda12"
 
 
-def problems(hw: dict, need_disk_gib: float = 0.0) -> list[str]:
+def problems(hw: dict) -> list[str]:
     """The reasons this PC cannot run SumoServe (empty = it can)."""
     out = []
     cards = usable(hw)
@@ -130,8 +130,6 @@ def problems(hw: dict, need_disk_gib: float = 0.0) -> list[str]:
                    f"{MIN_VRAM_GIB:g} GB needed")
     if hw["ram"]["total_gib"] < MIN_RAM_GIB - 0.6:
         out.append(f"not enough RAM: {hw['ram']['total_gib']:g} GB found, {MIN_RAM_GIB:g} GB needed")
-    if need_disk_gib and hw.get("disk_free_gib") is not None and hw["disk_free_gib"] < need_disk_gib:
-        out.append(f"not enough disk space: {hw['disk_free_gib']:g} GB free, {need_disk_gib:g} GB needed")
     return out
 
 

@@ -43,6 +43,11 @@
   <button class="st-btn st-btn--icon" id="theme-btn" title="Light / dark" aria-label="Switch between light and dark" data-i18n-title="theme.title" data-i18n-label="theme.label">
     <svg class="st-icon"><use id="theme-icon" href="web/sprite.svg#i-moon"/></svg></button>
 </header>
+<!-- SumoServe runs without a model (web/sumorun.js) -->
+<div class="sr-banner sr-strip sr-strip--warn" id="sr-nomodel" role="status" hidden>
+  <svg class="st-icon"><use href="web/sprite.svg#i-warning"/></svg>
+  <span id="sr-nomodel-text"></span>
+  <button class="st-btn st-btn--secondary" id="sr-nomodel-btn" type="button">Settings</button></div>
 <!-- a newer SumoServe or a new model (web/sumorun.js) -->
 <div class="sr-banner sr-strip" id="sr-strip" role="status" aria-live="polite" hidden></div>
 

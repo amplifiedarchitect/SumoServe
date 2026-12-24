@@ -14,17 +14,16 @@
 ;   /DSumoBrowserDir=<folder>   the folder with Sumo's mini_installer.exe: the Sumo checkbox. Without it the setup is
 ;                               SumoServe's own: SumoServe-Setup-<version>.exe (its own app id, folder and Apps entry)
 ;   /DSumoTerms=<file> /DSumoRunTerms=<file>   the two terms texts (default: the site build on D:)
-; Silent install: Sumo-Setup-<v>.exe /VERYSILENT /COMPONENTS=browser,run[,model] [/ModelFolder=<dir> | /ModelDir=<dir>]
+; Silent install: Sumo-Setup-<v>.exe /VERYSILENT /COMPONENTS=browser,run [/Model=<id>] [/ModelDir=<dir>] | [/ModelFolder=<dir>]
 ;   [/PreparedDir=<dir>]   (a silent install accepts both terms, as Inno's own license page does)
 ;
 ; Layout: two products, each as its own updater and uninstaller expect it. Sumo is installed by its own
 ; mini_installer into %LOCALAPPDATA%\Sumo\Application, the folder its updates go to; copying the browser's files
 ; anywhere else would leave the first update beside them and the shortcuts on the old version. SumoServe goes where its
 ; own setup puts it ({app}, %LOCALAPPDATA%\Programs\SumoServe), under its own app id, so that setup updates it later.
-; The page has the checkboxes with their sizes: Sumo, SumoServe, and the model file under SumoServe. Model file checked: a page asks where to keep the
-; model and its prepared copy; not checked: SumoServe's first start asks where the model files are (or offers the
-; download). The app's first start does the download and the preparing (resumable, every file checked), so the
-; installer itself stays small.
+; Sumo's setup has a page with the checkboxes Sumo and SumoServe. With SumoServe, the model page asks for the model and
+; the folder it goes to (any drive); "No model now" leaves that to SumoServe's first start. The app's first start does the
+; download and the preparing (resumable, every file checked), with no more questions, so the installer itself stays small.
 
 #ifndef AppVersion
   ; its one home: app\sumorun\__init__.py
@@ -119,9 +118,13 @@
 #endif
 ; SumoServe's folder
 #define RunDir "{app}"
-; Qwen4-35B-A3B UD-IQ4_XS: the three files (sumorun/app/sumorun/models.py) and the copy SumoServe prepares from them
-; the model file component: the 32.9 GB download and the 21 GB copy SumoServe prepares from it
-#define ModelAndPreparedBytes "53939362848"
+; the models of the model page, from the app's own list (sumorun/scripts/stage.py writes it)
+#ifndef ModelsIss
+  #define ModelsIss "..\..\build\installer\models.iss"
+#endif
+#if !FileExists(ModelsIss)
+  #error The list of models is missing: python3 sumorun/scripts/stage.py
+#endif
 
 #ifndef SetupCompression
   #define SetupCompression "lzma2/max"
@@ -180,7 +183,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 WizardLicense=Sumo Terms of Use
 LicenseLabel3=Please read the Sumo Terms of Use. You must accept them to continue with the installation.
 SelectComponentsDesc=Select the components to install.
-SelectComponentsLabel2=Sumo is the browser. SumoServe runs the assistant's AI model on this PC, under its own license. The model file is the AI model it runs.
+SelectComponentsLabel2=Sumo is the browser. SumoServe runs the assistant's AI model on this PC, under its own license.
+#ifndef SumoBrowserDir
+SelectDirLabel3=Setup will install [name] into the following folder. The model gets its own folder on a later page.
+#endif
 
 [Types]
 Name: "full"; Description: "Everything"
@@ -189,9 +195,10 @@ Name: "custom"; Description: "Choose"; Flags: iscustom
 [Components]
 #ifdef SumoBrowserDir
 Name: "browser"; Description: "Sumo: the browser, with Shields, Tor windows and the AI assistant"; Types: full custom; ExtraDiskSpaceRequired: {#SumoInstalledBytes}
-#endif
 Name: "run"; Description: "SumoServe: runs the assistant's AI model on this PC (its own license)"; Types: full custom
-Name: "model"; Description: "Model file: Qwen4-35B-A3B + its prepared copy"; Types: full; ExtraDiskSpaceRequired: {#ModelAndPreparedBytes}
+#else
+Name: "run"; Description: "SumoServe"; Types: full custom; Flags: fixed
+#endif
 
 [Tasks]
 #ifdef SumoBrowserDir
@@ -258,8 +265,12 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 var
-  DownloadPage: TInputDirWizardPage;
-  RunTermsPage: TWizardPage;
+  RunTermsPage, ModelPage: TWizardPage;
+  ModelBox: TNewComboBox;
+  ModelAbout, ModelSpace: TNewStaticText;
+  ModelDir: TEdit;
+  ModelIds, ModelTexts, ModelFiles: TStringList;
+  ModelDown, ModelPrep: array of Integer;
   RunAccept, RunDecline: TNewRadioButton;
   UpdateApp: String;
 
@@ -372,12 +383,16 @@ begin
     ReadText('sumorun-license.txt');
 end;
 
+procedure FillModels(); forward;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = RunTermsPage.ID then begin
     if WizardSilent then RunAccept.Checked := True;  { a silent install accepts the terms (line 17); its Next is clicked for it }
     WizardForm.NextButton.Enabled := RunAccept.Checked;
   end;
+  if CurPageID = ModelPage.ID then
+    FillModels();
 end;
 
 #ifdef SumoBrowserDir
@@ -495,65 +510,244 @@ begin
 #endif
 end;
 
+{ The model page. Its list comes from the app's (models.iss); a card SumoServe's older engine runs gets the models that
+  engine has. The sizes are tenths of a GB. }
+function OldCardOnly(): Boolean; forward;
+
+procedure AddModel(Id, Title, About, FirstFile: String; Download, Prepared: Integer; OldCard: Boolean);
+begin
+  if OldCardOnly and not OldCard then
+    exit;
+  ModelBox.Items.Add(Title);
+  ModelIds.Add(Id);
+  ModelTexts.Add(About);
+  ModelFiles.Add(FirstFile);
+  SetArrayLength(ModelDown, ModelIds.Count);
+  SetArrayLength(ModelPrep, ModelIds.Count);
+  ModelDown[ModelIds.Count - 1] := Download;
+  ModelPrep[ModelIds.Count - 1] := Prepared;
+end;
+
+#include ModelsIss
+
+{ A working SumoServe is here, or this is an update: its model stays, and the page is not shown }
+function ModelIsSet(): Boolean;
+var
+  S: AnsiString;
+begin
+  Result := IsUpdate or (LoadStringFromFile(DataDir() + '\settings.json', S) and (Pos('"done": true', String(S)) > 0));
+end;
+
+{ The chosen model's number in the list; -1 for "No model now" and when the page was not shown }
+function ModelAt(): Integer;
+begin
+  Result := ModelBox.ItemIndex;
+  if Result >= ModelIds.Count then
+    Result := -1;
+end;
+
+function Tenths(I: Integer): String;
+begin
+  Result := IntToStr(I div 10);
+  if I mod 10 <> 0 then
+    Result := Result + '.' + IntToStr(I mod 10);
+end;
+
+{ GB the chosen model needs in the chosen folder: its download (when it is not there yet) and its prepared copy }
+function ModelNeeds(var Text: String): Integer;
+var
+  Down, Prep, At: Integer;
+begin
+  Result := 0;
+  Text := '';
+  At := ModelAt();
+  if At < 0 then
+    exit;
+  Down := ModelDown[At];
+  Prep := ModelPrep[At];
+  if FileExists(AddBackslash(ModelDir.Text) + ModelFiles[At]) then begin
+    Down := 0;
+    Text := 'The model is already in this folder. ';
+  end;
+  Result := (Down + Prep + 9) div 10;
+  Text := Text + 'Needs ' + Tenths(Down + Prep) + ' GB';
+  if Down > 0 then
+    Text := Text + ' (' + Tenths(Down) + ' GB download, ' + Tenths(Prep) + ' GB prepared copy)';
+  Text := Text + '. ';
+end;
+
+{ Free GB on the drive of the chosen folder; -1 when it is no folder on a drive of this PC }
+function ModelFree(): Integer;
+var
+  Free, Total: Int64;
+  Drive: String;
+begin
+  Drive := ExtractFileDrive(ModelDir.Text);
+  if (Drive <> '') and GetSpaceOnDisk64(AddBackslash(Drive), Free, Total) then
+    Result := Free div 1000000000
+  else
+    Result := -1;
+end;
+
+procedure ModelChanged(Sender: TObject);
+var
+  Text: String;
+  Need, Free: Integer;
+begin
+  if ModelAt() >= 0 then
+    ModelAbout.Caption := ModelTexts[ModelAt()]
+  else
+    ModelAbout.Caption := 'SumoServe asks for a model when it first starts. It also downloads models later, in its settings.';
+  Need := ModelNeeds(Text);
+  Free := ModelFree();
+  if Free < 0 then
+    ModelSpace.Caption := 'This folder is not on a drive of this PC.'
+  else begin
+    if Free < Need then
+      Text := 'Not enough space. ' + Text;
+    ModelSpace.Caption := Text + IntToStr(Free) + ' GB free on ' + ExtractFileDrive(ModelDir.Text) + '.';
+  end;
+end;
+
+procedure ModelBrowse(Sender: TObject);
+var
+  Folder: String;
+begin
+  Folder := ModelDir.Text;
+  if BrowseForFolder('Select the folder for the model, then click OK.', Folder, True) then
+    ModelDir.Text := Folder;
+end;
+
+function ModelLabel(Text: String; Top, Height: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(ModelPage);
+  Result.Parent := ModelPage.Surface;
+  Result.Top := Top;
+  Result.WordWrap := True;
+  Result.AutoSize := False;
+  Result.Width := ModelPage.SurfaceWidth;
+  Result.Height := Height;
+  Result.Caption := Text;
+end;
+
+procedure CreateModelPage();
+var
+  Button: TNewButton;
+begin
+  ModelIds := TStringList.Create;
+  ModelTexts := TStringList.Create;
+  ModelFiles := TStringList.Create;
+  ModelPage := CreateCustomPage(wpSelectTasks, 'The model', 'Which model should SumoServe run, and where should it go?');
+  ModelLabel('Model:', 0, ScaleY(16));
+  ModelBox := TNewComboBox.Create(ModelPage);
+  ModelBox.Parent := ModelPage.Surface;
+  ModelBox.Style := csDropDownList;
+  ModelBox.Top := ScaleY(18);
+  ModelBox.Width := ModelPage.SurfaceWidth;
+  ModelBox.OnChange := @ModelChanged;
+  ModelAbout := ModelLabel('', ScaleY(48), ScaleY(48));
+  ModelLabel('Folder for the model (any drive):', ScaleY(104), ScaleY(16));
+  Button := TNewButton.Create(ModelPage);
+  Button.Parent := ModelPage.Surface;
+  Button.Caption := 'Browse...';
+  Button.Width := ScaleX(80);
+  Button.Height := ScaleY(25);
+  Button.Left := ModelPage.SurfaceWidth - Button.Width;
+  Button.Top := ScaleY(121);
+  Button.OnClick := @ModelBrowse;
+  ModelDir := TEdit.Create(ModelPage);
+  ModelDir.Parent := ModelPage.Surface;
+  ModelDir.Top := ScaleY(122);
+  ModelDir.Width := Button.Left - ScaleX(8);
+  { a silent install takes it from the command line: /ModelDir= }
+  ModelDir.Text := ExpandConstant('{param:ModelDir|' + GetPreviousData('ModelDir', DataDir() + '\models') + '}');
+  ModelDir.OnChange := @ModelChanged;
+  ModelSpace := ModelLabel('', ScaleY(152), ScaleY(32));
+  ModelLabel('SumoServe downloads the model when it first starts and sets it up by itself.', ScaleY(192), ScaleY(32));
+end;
+
+{ The list is filled when the page is first shown: it depends on the card, and asking for that takes a moment }
+procedure FillModels();
+begin
+  if ModelBox.Items.Count = 0 then begin
+    AddModels();
+    ModelBox.Items.Add('No model now: choose later in SumoServe');
+    ModelBox.ItemIndex := 0;
+  end;
+  ModelChanged(nil);
+end;
+
 procedure InitializeWizard();
 begin
 #ifdef SumoBrowserDir
   CreateServeInfo();
 #endif
   CreateRunTermsPage();
-  DownloadPage := CreateInputDirPage(wpSelectTasks, 'The model',
-    'Where should SumoServe keep the model?',
-    'SumoServe downloads the model (32.9 GB) at its first start and prepares a copy of it for the engine (21 GB). ' +
-    'A fast drive with room for both is best.', False, '');
-  DownloadPage.Add('Download the model to:');
-  DownloadPage.Add('Keep the prepared copy in:');
-  { a silent install takes them from the command line: /ModelDir=, /ModelFolder=, /PreparedDir= }
-  DownloadPage.Values[0] := ExpandConstant('{param:ModelDir|' + GetPreviousData('ModelDir', DataDir() + '\models') + '}');
-  DownloadPage.Values[1] := ExpandConstant('{param:PreparedDir|' + GetPreviousData('PreparedDir', DataDir() + '\prepared') + '}');
+  CreateModelPage();
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-  if PageID = DownloadPage.ID then
-    Result := not WizardIsComponentSelected('model')
+  if PageID = ModelPage.ID then
+    Result := WizardSilent or ModelIsSet() or not WizardIsComponentSelected('run')
   else if PageID = RunTermsPage.ID then
     Result := not WizardIsComponentSelected('run');
+#ifndef SumoBrowserDir
+  if PageID = wpSelectComponents then            { SumoServe is all there is to select }
+    Result := True;
+#endif
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Text: String;
+  Need, Free: Integer;
 begin
   Result := True;
+  if CurPageID = ModelPage.ID then begin
+    Free := ModelFree();
+    Need := ModelNeeds(Text);
+    if (Free < 0) or (Pos(':\', ModelDir.Text) <> 2) then begin
+      MsgBox('Choose a folder on a drive of this PC, for example D:\Models.', mbError, MB_OK);
+      Result := False;
+    end else if Free < Need then
+      Result := SuppressibleMsgBox(ExtractFileDrive(ModelDir.Text) + ' has ' + IntToStr(Free) + ' GB free and this model needs ' +
+        IntToStr(Need) + ' GB. Choose a folder on another drive, or a smaller model.' + #13#10#13#10 + 'Continue anyway?',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDYES) = IDYES;
+    exit;
+  end;
   { a running SumoServe is closed to replace its files (PrepareToInstall): say so first }
   if (CurPageID = wpReady) and CheckForMutexes('Local\SumoServe.Host') and not WizardSilent and
      (SuppressibleMsgBox('SumoServe is running. Setup will close it to install.', mbInformation, MB_OKCANCEL, IDOK) = IDCANCEL) then begin
     Result := False;
     exit;
   end;
-  if (CurPageID = wpSelectComponents) and WizardIsComponentSelected('model') and not WizardIsComponentSelected('run') then begin
-    MsgBox('The model file requires SumoServe. Select SumoServe as well, or clear the model file.', mbInformation, MB_OK);
-    Result := False;
-  end;
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
   MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  Result := MemoDirInfo + NewLine + NewLine + MemoComponentsInfo;
-  if WizardIsComponentSelected('model') then
-    Result := Result + NewLine + NewLine + 'The model:' + NewLine + Space + 'downloaded at the first start to ' +
-      DownloadPage.Values[0] + NewLine + Space + 'prepared copy in ' + DownloadPage.Values[1]
-  else if WizardIsComponentSelected('run') then
-    Result := Result + NewLine + NewLine + 'The model:' + NewLine + Space +
-      'SumoServe asks at its first start where your model files are (or downloads them)';
+  Result := MemoDirInfo;
+#ifdef SumoBrowserDir
+  Result := Result + NewLine + NewLine + MemoComponentsInfo;
+#endif
+  if WizardIsComponentSelected('run') then begin
+    Result := Result + NewLine + NewLine + 'The model:' + NewLine + Space;
+    if ModelIsSet() then
+      Result := Result + 'the one SumoServe has on this PC'
+    else if ModelAt() >= 0 then
+      Result := Result + ModelBox.Items[ModelAt()] + NewLine + Space + 'downloaded at the first start to ' + ModelDir.Text
+    else
+      Result := Result + 'none now; SumoServe asks at its first start';
+  end;
   if MemoTasksInfo <> '' then
     Result := Result + NewLine + NewLine + MemoTasksInfo;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
-  SetPreviousData(PreviousDataKey, 'ModelDir', DownloadPage.Values[0]);
-  SetPreviousData(PreviousDataKey, 'PreparedDir', DownloadPage.Values[1]);
+  SetPreviousData(PreviousDataKey, 'ModelDir', ModelDir.Text);
 end;
 
 function Quote(S: String): String;
@@ -602,10 +796,15 @@ begin
   Result := OldCardResult;
 end;
 
-function NewCardEngine(): Boolean;
+function OldCardOnly(): Boolean;
 begin
   OldCardEngine();
-  Result := not OldOnly;
+  Result := OldOnly;
+end;
+
+function NewCardEngine(): Boolean;
+begin
+  Result := not OldCardOnly();
 end;
 
 { The engine archive beside the setup (copied with it, or no network): installed from there, the same SHA-256 check }
@@ -614,19 +813,31 @@ begin
   Result := FileExists(ExpandConstant('{src}\') + Name);
 end;
 
-{ Model file checked: the download page's folders. Not checked: SumoServe's first start asks (model files you have, or
-  the download), unless a silent install gave /ModelFolder= }
+{ A folder on a command line: a backslash before the closing quote would take the quote with it (D:\) }
+function QuoteFolder(S: String): String;
+begin
+  if (S <> '') and (S[Length(S)] = '\') then
+    S := S + '\';
+  Result := Quote(S);
+end;
+
+{ What the app is told of the model: the page's model and folder, or a silent install's /Model= and /ModelDir=, or
+  /ModelFolder= (model files the person has). None: SumoServe's first start asks, the folder already set. }
 function InstallChoice(Param: String): String;
 var
-  Folder: String;
+  Folder, Model, Prepared: String;
 begin
   Folder := ExpandConstant('{param:ModelFolder|}');
-  if WizardIsComponentSelected('model') then
-    Result := '--install-choice download ' + Quote(DownloadPage.Values[0]) + ' ' + Quote(DownloadPage.Values[1])
-  else if Folder <> '' then
-    Result := '--install-choice folder ' + Quote(Folder) + ' ' + Quote(DownloadPage.Values[1])
+  Model := ExpandConstant('{param:Model|}');
+  Prepared := ' ' + QuoteFolder(ExpandConstant('{param:PreparedDir|}')) + ' ';
+  if ModelAt() >= 0 then
+    Model := ModelIds[ModelAt()];
+  if Folder <> '' then
+    Result := '--install-choice folder ' + QuoteFolder(Folder) + Prepared + Quote(Model)
+  else if Model <> '' then
+    Result := '--install-choice download ' + QuoteFolder(ModelDir.Text) + Prepared + Quote(Model)
   else
-    Result := '--install-choice ask "" ' + Quote(DownloadPage.Values[1]);
+    Result := '--install-choice ask ' + QuoteFolder(ModelDir.Text) + Prepared + '""';
 end;
 
 { The older standalone "Sumo Run" setup (its own AppId and uninstaller, in Programs\Sumo Run): this setup replaces

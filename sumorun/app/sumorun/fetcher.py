@@ -1,6 +1,6 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """Downloads in the background while the server keeps running (Job): the models, one at a time (start, cancel, state),
-and SumoServe's own updates (updates.py). Only the files not already on the PC come down (switch._on_disk), into the
+and SumoServe's own updates (updates.py). Only the files not already on the PC come down (switch.on_disk), into the
 download folder, each checked against its SHA-256 (download.fetch). When it is done the model is on this PC: the picker
 lists it, and Use this model prepares it the first time, like every other model.
 
@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import download, models, paths, settings
+from . import download, models, paths, settings, switch
 
 
 class Job:
@@ -93,12 +93,11 @@ state, running, cancel = MODEL.state, MODEL.running, MODEL.cancel
 
 
 def missing(model: dict, info: dict) -> list:
-    from . import switch
-    have = switch._on_disk(model, info)
+    have = switch.on_disk(model, info)
     return [f for f in model["files"] if f["role"] not in have]
 
 
-def start(model_id: str) -> dict:
+def start(model_id: str, on_done=None) -> dict:
     if not models.offered(model_id, hw=settings.setup_info().get("hardware")):
         raise ValueError(f"SumoServe has no model {model_id!r}")
     if running():
@@ -108,15 +107,19 @@ def start(model_id: str) -> dict:
     todo = missing(model, info)
     if not todo:
         raise ValueError(f"{model['title']} {model['build_title']} is already on this PC.")
+    short = switch.space_problem(model, info, switch.on_disk(model, info))
+    if short:
+        raise ValueError(short)
     return MODEL.start(model_id, f"{model['title']} {model['build_title']}",
                        [{"url": models.url(model, f), "name": f["name"], "bytes": f["bytes"], "sha256": f["sha256"]}
                         for f in todo],
-                       Path(info.get("model_dir") or paths.DATA_DIR / "models"),
-                       on_file=lambda p, f: _remember_checked(p, f["sha256"]))
+                       switch.own_folders(info)[0],
+                       on_file=lambda p, f: _remember_checked(p, f["sha256"]), on_done=on_done)
 
 
 def _remember_checked(p: Path, digest: str):
     """The file was checked as it came down: the setup step that checks every file skips it (setup_flow's cache)."""
+    switch.note_fetched(p)
     cache_p = paths.RUN_DIR / "verified.json"
     try:
         cache = json.loads(cache_p.read_text())

@@ -5,7 +5,8 @@ and open the page in the default browser when it answers; already running = open
     SumoServe.exe               start or open
     SumoServe.exe --background  start without opening the page (Start with Windows)
     SumoServe.exe --stop        stop a running SumoServe (the uninstaller uses it)
-    SumoServe.exe --install-choice download|folder|ask FOLDER PREPARED   the installer's model page (before setup)
+    SumoServe.exe --install-choice download|folder|ask FOLDER PREPARED MODEL   the installer's model page (before setup;
+                                "" = SumoServe's own folder, the default model)
     SumoServe.exe --autostart on|off   start with Windows (the installer's task; also in Advanced settings)
 """
 import ctypes
@@ -56,20 +57,10 @@ def main(argv=None) -> int:
 
     if "--install-choice" in argv:                                # the installer's model page: where the model comes from
         i = argv.index("--install-choice")
-        src, folder, prep = (argv[i + 1:i + 4] + ["", "", ""])[:3]
-        # a first install only: an update over an unfinished model switch keeps that switch's model source and
-        # prepared folder
-        info = settings.setup_info()
-        if not info.get("done") and not info.get("model") and src in ("download", "folder", "ask"):
-            save = {"model_source": None if src == "ask" else src}
-            if src == "download" and folder:
-                save["model_dir"] = folder
-            if src == "folder" and folder:
-                save["model_folder"] = folder
-            if prep:
-                save["prep_dir"] = prep
-            settings.save_setup(**save)
-            log("installer choice:", src, folder, prep)
+        src, folder, prep, model = (argv[i + 1:i + 5] + [""] * 4)[:4]
+        from . import switch
+        if src in ("download", "folder", "ask") and switch.choose(src, folder, model, prep, first=True):
+            log("installer choice:", src, folder, prep, model)
         return 0
 
     if "--autostart" in argv:                                     # the installer's "Start when I sign in" task

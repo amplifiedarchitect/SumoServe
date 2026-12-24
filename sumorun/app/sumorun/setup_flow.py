@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import components, download, hardware, models, paths, settings, updates
+from . import components, download, hardware, models, paths, settings, switch, updates
 
 STEPS = ["Checking this PC", "Model files", "Checking the files", "Preparing the model", "Ready"]
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -22,7 +22,7 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 class Setup:
     def __init__(self):
         self.state = {"step": 0, "steps": STEPS, "detail": "", "pct": 0.0, "error": "", "done": False,
-                      "needs": None, "hardware": None, "model": None}
+                      "needs": None, "hardware": None, "model": None, "models": []}
         self.lock = threading.Lock()
         self.thread = None
         self._stop = False
@@ -36,20 +36,31 @@ class Setup:
         with self.lock:
             return json.loads(json.dumps(self.state))
 
-    def start(self, **choice):
-        """choice: source='folder' + folder=PATH, or source='download' (+ model_dir); saved before the work."""
+    def start(self, source: str = "", folder: str = "", model: str = ""):
+        """source: 'download' (folder: where to) or 'folder' (the person's files), and the model; saved before the
+        work. Without them: go on with what is saved."""
         if self.thread and self.thread.is_alive():
             return
-        if choice:
-            save = {"model_source": choice.get("source")}
-            if choice.get("folder"):
-                save["model_folder"] = str(choice["folder"])
-            if choice.get("model_dir"):
-                save["model_dir"] = str(choice["model_dir"])
-            settings.save_setup(**save)
+        if source:
+            switch.choose(source, folder, model)
         self.set(error="", needs=None)
         self.thread = threading.Thread(target=self._run, daemon=True, name="sumorun-setup")
         self.thread.start()
+
+    def skip(self) -> bool:
+        """No model now: SumoServe starts without one, and its settings bring one later. After a model switch that
+        failed: back to the model before, while its files are here."""
+        if self.thread and self.thread.is_alive():
+            return False
+        info = settings.setup_info()
+        before = models.CATALOG.get(info.get("switched_from") or "")
+        if before and switch.complete(before, switch.on_disk(before, info)):
+            switch.use(before["id"])
+            self.start()
+            return True
+        settings.save_setup(later=True, done=False, model_source=None, prepared={}, files={}, switched_from=None)
+        self.set(error="", needs=None, done=True, detail="Starting SumoServe")
+        return True
 
     # ------------------------------------------------------------------ the work
     def _run(self):
@@ -61,42 +72,41 @@ class Setup:
     def _work(self):
         info = settings.setup_info()
         models.refresh()                         # the server may have read a newer list since this process started
-        model = models.CATALOG.get(info.get("model", models.DEFAULT))
-        if model is None:
-            raise RuntimeError(f"This SumoServe does not run {info['model']}. A SumoServe update brings it.")
-        prep_dir = Path(info.get("prep_dir") or paths.DATA_DIR / "prepared")
-        self.set(step=0, detail="Graphics card, memory and disk", pct=0, model={
-            "title": model["title"], "quant": model["quant"], "description": model["description"],
-            "download_gb": models.download_gb(model), "prepared_gb": model["prepared_gb"]})
-        hw = hardware.survey(prep_dir)
-        self.set(hardware=hw)
-        # the disk need counts only files still to download: the source can say "download" while every file is
-        # already on the PC
-        have = dict(info.get("files") or {})
-        missing = sum(f["bytes"] for f in model["files"]
-                      if not (have.get(f["role"]) and Path(have[f["role"]]).is_file()
-                              and Path(have[f["role"]]).stat().st_size == f["bytes"]))
-        need = (0 if models.is_prepared(model, prep_dir) else model["prepared_gb"]) + \
-            (missing / 1e9 if info.get("model_source") == "download" else 0)
-        bad = hardware.problems(hw, need_disk_gib=need)
+        wanted = info.get("model") or models.DEFAULT
+        model = models.CATALOG.get(wanted)
+        self.set(step=0, detail="Graphics card, memory and disk", pct=0, model=_row(model) if model else None)
+        hw = hardware.survey(switch.own_folders(info)[0])
+        settings.save_setup(hardware=hw)
+        self.set(hardware=hw, models=[_row(m) for i, m in models.CATALOG.items() if models.offered(i, wanted, hw)])
+        bad = hardware.problems(hw)
         if bad:
             raise RuntimeError(hardware.refusal(bad))
-        settings.save_setup(hardware=hw)
-        self._engine(model, hw)
+        if model is None:
+            raise RuntimeError(f"This SumoServe does not run {wanted}. A SumoServe update brings it.")
+        prep_dir = switch.prep_dir(model["id"], info)
 
         # 1. the model files: where the person said they are, or downloaded
         source = info.get("model_source")
-        files = dict(info.get("files") or {})
-        if not all(files.get(f["role"]) and Path(files[f["role"]]).is_file() for f in model["files"]):
+        files = {r: p for r, p in (info.get("files") or {}).items() if Path(p).is_file()}
+        if len(files) < len(model["files"]):
             if source == "folder":
                 self.set(step=1, detail=f"Searching {info.get('model_folder')}")
-                files = self._find(model, Path(info.get("model_folder") or ""))
+                model, files = self._find(model, Path(info.get("model_folder") or ""))
+                info = settings.save_setup(model=model["id"], model_entry=models.feed_entry(model["id"]))
+                prep_dir = switch.prep_dir(model["id"], info)
+                self.set(model=_row(model))
             elif source == "download":
-                files = self._download(model, Path(info.get("model_dir") or paths.DATA_DIR / "models"), files)
+                files = {**switch.on_disk(model, info), **files}
             else:
-                self.set(step=1, needs="model", detail="Select a model source")
+                self.set(step=1, needs="model", detail="Select a model")
                 return
-            settings.save_setup(files=files)
+        short = switch.space_problem(model, info, files)
+        if short:
+            raise RuntimeError(short)
+        self._engine(model, hw)
+        if len(files) < len(model["files"]):
+            files = self._download(model, switch.own_folders(info)[0], files)
+        settings.save_setup(files=files)
 
         # 2. every file checked against its SHA-256 (cached by path, size and time)
         self.set(step=2, pct=0)
@@ -127,23 +137,30 @@ class Setup:
         self.set(step=3, pct=0)
         prepared = self._prepare(model, files, prep_dir)
         picked = hardware.pick(hw)
-        settings.save_setup(prepared=prepared, prep_dir=str(prep_dir), picked=picked, model=model["id"],
-                            done=True, done_at=time.strftime("%Y-%m-%d %H:%M:%S"))
+        settings.save_setup(prepared=prepared, prep_dir=str(prep_dir), prep_base=str(switch.prep_bases(info)[0]), picked=picked,
+                            model=model["id"], later=False, switched_from=None, done=True, done_at=time.strftime("%Y-%m-%d %H:%M:%S"))
         self.set(step=4, pct=100, detail="Starting SumoServe", done=True)
 
-    def _find(self, model: dict, folder: Path) -> dict:
+    def _find(self, model: dict, folder: Path) -> tuple:
+        """The chosen model's files in the folder, or those of the first other model that is complete there."""
         if not folder.is_dir():
             raise RuntimeError(f"The folder {folder} does not exist.")
-        found = {}
-        cands = [p for ext in ("*.gguf", "*.sumoserve") for p in folder.rglob(ext) if p.is_file()]
-        for f in model["files"]:
-            same = [p for p in cands if p.stat().st_size == f["bytes"]]
-            named = [p for p in same if p.name == f["name"]]
-            pick = (named or same or [None])[0]
-            if pick is None:
-                raise RuntimeError(f"{f['name']} ({f['bytes'] / 1e9:.1f} GB) is not in {folder}.")
-            found[f["role"]] = str(pick)
-        return found
+        by_size = switch.scan(folder)
+        rows = [model, *(models.CATALOG[r["id"]] for r in self.snapshot()["models"] if r["id"] != model["id"])]
+        for m in rows:
+            got = switch.match(m, by_size)
+            if switch.complete(m, got):
+                return m, got
+        def there(m):
+            part = switch.match(m, by_size, renamed=False)
+            return sum(f["bytes"] for f in m["files"] if f["role"] in part)
+        most = max(rows, key=there)
+        if there(most):
+            part = switch.match(most, by_size, renamed=False)
+            gone = max((f for f in most["files"] if f["role"] not in part), key=lambda f: f["bytes"])
+            raise RuntimeError(f"{most['title']} {most['build_title']} is not complete in {folder}: {gone['name']} "
+                               f"({gone['bytes'] / 1e9:.1f} GB) is missing.")
+        raise RuntimeError(f"No model that SumoServe runs is in {folder}.")
 
     def _download(self, model: dict, into: Path, have: dict | None = None) -> dict:
         out = {}
@@ -168,6 +185,7 @@ class Setup:
                 self.set(pct=100 * (b + size) / total, detail=f"Checking {f['name']}: {100 * done / size:.0f}%")
             out[f["role"]] = str(download.fetch(models.url(model, f), into / f["name"], f["bytes"], f["sha256"],
                                                 progress=prog, stop=lambda: self._stop, checking=checking))
+            switch.note_fetched(out[f["role"]])
             base += f["bytes"]
         return out
 
@@ -211,8 +229,19 @@ class Setup:
             raise RuntimeError(f"The engine for {model['title']} is not on this PC. A SumoServe update brings it.")
 
 
+def _row(m: dict) -> dict:
+    """A model as the setup page shows it."""
+    return {"id": m["id"], "title": m["title"], "quant": m["build_title"], "summary": m["summary"],
+            "download_gb": models.download_gb(m), "prepared_gb": m["prepared_gb"], "memory_gb": m.get("memory_gb")}
+
+
 def ready() -> bool:
     info = settings.setup_info()
     prep = info.get("prepared") or {}
     family = models.FAMILIES.get(prep.get("family", "qwen4"))       # an older record has no "family": Qwen4
     return bool(info.get("done") and family and family.ready(prep, info.get("files") or {}))
+
+
+def later() -> bool:
+    """The person skipped the model: SumoServe runs without one."""
+    return bool(settings.setup_info().get("later")) and not ready()

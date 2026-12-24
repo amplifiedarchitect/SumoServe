@@ -46,22 +46,24 @@
     <div class="st-progress" id="prog"><div class="st-progress__bar" id="bar" style="width:0%"></div></div>
     <p class="muted small" id="detail" style="margin:10px 0 0">&nbsp;</p>
     <div id="ask" hidden>
-      <div class="model" id="model"></div>
       <div class="choice">
-        <label class="opt"><input type="radio" name="src" value="download" checked><div><b>Download the model</b>
-          <span id="dl-size">From Hugging Face, checked file by file. Interrupted downloads resume automatically.</span>
+        <label class="opt"><input type="radio" name="src" value="download" checked><div><b>Download a model</b>
+          <select class="st-input" id="pick-model" aria-label="Model"></select>
+          <div class="model" id="model"></div>
+          <span>Download folder. The copy SumoServe prepares goes there too.</span>
           <div class="pick"><input class="st-input" id="dl-dir" type="text" spellcheck="false" aria-label="Download to this folder">
             <button class="st-btn st-btn--secondary browse" type="button" data-for="dl-dir" data-src="download"
               data-title="Download the model to this folder">Browse...</button></div></div></label>
         <label class="opt"><input type="radio" name="src" value="folder"><div><b>I already have the model files</b>
-          <span>Select the folder that contains them. SumoServe verifies each file and leaves it in place.</span>
-          <div class="pick"><input class="st-input" id="folder" type="text" placeholder="D:\models\Qwen4-35B-A3B" spellcheck="false" aria-label="Folder with the model files">
+          <span>Select their folder. SumoServe finds the model, checks each file and leaves it in place.</span>
+          <div class="pick"><input class="st-input" id="folder" type="text" placeholder="D:\Models" spellcheck="false" aria-label="Folder with the model files">
             <button class="st-btn st-btn--secondary browse" type="button" data-for="folder" data-src="folder"
               data-title="Select the folder that contains the model files">Browse...</button></div></div></label>
       </div>
-      <div class="foot"><button class="st-btn st-btn--primary" id="go" type="button">Continue</button></div>
     </div>
     <div class="err" id="err" hidden></div>
+    <div class="foot" id="foot" hidden><button class="st-btn st-btn--secondary" id="skip" type="button" title="Start SumoServe without a model">Skip</button>
+      <button class="st-btn st-btn--primary" id="go" type="button">Continue</button></div>
     <div id="failed" hidden>
       <pre class="tail" id="tail"></pre>
       <p class="muted small" id="logpath"></p>
@@ -75,7 +77,13 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-let asked = false, shownFail = null;
+let asked = false, shownFail = null, models = [], said = "";      // said: this page's own error, until the next click
+function showModel() {
+  const m = models.find((x) => x.id === $("pick-model").value);
+  $("model").innerHTML = m ? `<div><span class="muted">${esc(m.summary)}${m.memory_gb && !m.summary.includes("GB") ? ` ${esc(m.memory_gb)} GB of memory, card and PC combined.` : ""}</span></div>` +
+    `<div style="text-align:right;white-space:nowrap"><b>${esc(m.download_gb)} GB</b><br><span class="muted">+ ${esc(m.prepared_gb)} GB prepared</span></div>` : "";
+}
+$("pick-model").onchange = () => { document.querySelector('input[value="download"]').checked = true; showModel(); };
 async function tick() {
   let s;
   try { const r = await fetch("setup/status", {cache: "no-store"}); if (!r.ok) throw new Error(`HTTP ${r.status}`); s = await r.json(); }
@@ -99,27 +107,29 @@ async function tick() {
     $("err").textContent = failed.message;
     $("tail").textContent = (failed.tail || []).join("\n") || "(no log entries)";
     $("logpath").textContent = `Full log: ${failed.log}`;
-    $("ask").hidden = true;
+    $("ask").hidden = $("foot").hidden = true;
     return setTimeout(tick, 1500);
   }
   $("steps").innerHTML = s.steps.map((t, i) => `<li data-s="${s.error && i === s.step ? "fail" : i < s.step || (s.done && i === s.step) ? "done" : i === s.step ? "now" : ""}">${esc(t)}</li>`).join("");
   $("bar").style.width = `${Math.round(s.pct || 0)}%`;
   $("detail").textContent = s.detail || "\u00a0";
-  $("err").hidden = !s.error;
-  $("err").textContent = s.error || "";
-  if (s.model) {
-    $("model").innerHTML = `<div><b>${esc(s.model.title)}</b> <span class="muted">${esc(s.model.quant)}</span><br><span class="muted">${esc(s.model.description)}</span></div>` +
-      `<div style="text-align:right;white-space:nowrap"><b>${esc(s.model.download_gb)} GB</b><br><span class="muted">+ ${esc(s.model.prepared_gb)} GB prepared</span></div>`;
-  }
+  $("err").hidden = !(said || s.error);
+  $("err").textContent = said || s.error || "";
   if (s.hardware) {
     const g = (s.hardware.gpus || [])[0];
     $("hw").textContent = [g ? `${g.name}, ${g.vram_gib} GB` : "no NVIDIA card found", `${s.hardware.ram.total_gib} GB RAM`,
       s.hardware.disk_free_gib != null ? `${s.hardware.disk_free_gib} GB free on the disk` : ""].filter(Boolean).join(" · ");
   }
-  const needAsk = s.needs === "model" || (s.error && s.step <= 2 && !s.error.startsWith("Your PC"));
-  $("ask").hidden = !needAsk;
+  const refused = !!s.error && s.error.startsWith("Your PC");
+  const needAsk = s.needs === "model" || (!!s.error && s.step <= 2 && !refused);
+  $("ask").hidden = $("go").hidden = !needAsk;
+  $("foot").hidden = !(needAsk || s.error);
   if (needAsk && !asked) {
     asked = true;
+    models = s.models || [];
+    $("pick-model").innerHTML = models.map((m) => `<option value="${esc(m.id)}">${esc(m.title)} · ${esc(m.quant)} · ${esc(m.download_gb)} GB</option>`).join("");
+    if (models.some((m) => m.id === s.choice.model)) $("pick-model").value = s.choice.model;
+    showModel();
     $("dl-dir").value = s.choice.model_dir || "";
     $("folder").value = s.choice.folder || "";
     if (s.choice.source === "folder") document.querySelector('input[value="folder"]').checked = true;
@@ -136,6 +146,7 @@ async function waitServer() {
     await new Promise((r) => setTimeout(r, 800));
   }
 }
+function say(text) { said = text; $("err").hidden = !text; $("err").textContent = text; }
 async function retry(reset) {
   $("retry").disabled = $("reset").disabled = true;
   $(reset ? "reset" : "retry").textContent = "Starting…";
@@ -149,7 +160,7 @@ for (const b of document.querySelectorAll(".browse")) {
     const box = $(b.dataset.for);
     document.querySelector(`input[name="src"][value="${b.dataset.src}"]`).checked = true;
     b.disabled = true;
-    $("err").hidden = true;
+    say("");
     try {
       const r = await fetch("setup/pick-folder", {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({start: box.value || box.placeholder, title: b.dataset.title})});
@@ -157,8 +168,7 @@ for (const b of document.querySelectorAll(".browse")) {
       if (!r.ok) throw new Error((j.error || {}).message || `HTTP ${r.status}`);
       if (j.path) box.value = j.path;
     } catch (e) {
-      $("err").hidden = false;
-      $("err").textContent = `The folder dialog could not be opened (${e.message}). Enter the folder path instead.`;
+      say(`The folder dialog could not be opened (${e.message}). Enter the folder path instead.`);
     } finally {
       b.disabled = false;
     }
@@ -169,10 +179,15 @@ $("reset").onclick = () => retry(true);
 $("go").onclick = async () => {
   const src = document.querySelector('input[name="src"]:checked').value;
   const r = await fetch("setup/start", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({source: src, folder: $("folder").value, model_dir: $("dl-dir").value})});
-  if (!r.ok) { const b = await r.json().catch(() => ({})); $("err").hidden = false; $("err").textContent = (b.error || {}).message || `HTTP ${r.status}`; return; }
+    body: JSON.stringify(src === "folder" ? {source: src, folder: $("folder").value} : {source: src, folder: $("dl-dir").value, model: $("pick-model").value})});
+  if (!r.ok) { const b = await r.json().catch(() => ({})); say((b.error || {}).message || `HTTP ${r.status}`); return; }
+  say("");
   asked = false;
-  $("ask").hidden = true;
+  $("ask").hidden = $("foot").hidden = true;
+};
+$("skip").onclick = async () => {
+  $("skip").disabled = true;
+  try { await fetch("setup/skip", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}); } finally { $("skip").disabled = false; }
 };
 tick();
 </script>

@@ -34,7 +34,8 @@ License: PolyForm Shield 1.0.0 for SumoServe's own parts (`../LICENSE.md`); Sumo
 
 - `SumoServe.exe` takes the single-instance lock. If SumoServe already runs, it opens the page in the default browser.
 - First start: a setup page on the same port checks the PC, finds or downloads the model files, checks them
-  (SHA-256) and prepares them (about a minute). Data lives in `%LOCALAPPDATA%\SumoServe`.
+  (SHA-256) and prepares them (about a minute). A model chosen in the installer needs no question here. Skip starts
+  the server without a model (`--engine none`). Data lives in `%LOCALAPPDATA%\SumoServe`; the model goes to any folder.
 - Then the host starts the server hidden, loads the model, and puts an icon in the tray (click: open the page;
   menu: Open, Stop). A setting that needs a restart is applied with "Save and restart server" (the server exits
   with code 75 and the host starts it again with the new run config).

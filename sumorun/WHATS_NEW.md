@@ -2,6 +2,13 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.2
+
+- **Choose any model from the start.** The installer and the first start list every model, not one.
+- **Any drive.** Pick the folder in the installer, and SumoServe downloads the model there and sets it up by itself the first time it opens.
+- **Skip the model for now.** SumoServe opens without one. Download a model, or connect files you already have, in settings.
+- **Fixed:** a full drive no longer reads as a PC that cannot run SumoServe. Choose another folder and go on.
+
 ## 0.1.1
 
 - **Updates inside SumoServe.** A new version shows at the top of the page: click Download, then Restart to update. Your chats, settings and models stay.

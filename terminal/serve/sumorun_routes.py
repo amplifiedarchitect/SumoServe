@@ -104,7 +104,7 @@ def _page() -> str:
 
 
 def state() -> dict:
-    from sumorun import __version__, PRODUCT, autostart, components, compression, fetcher, models, paths, settings, updates
+    from sumorun import __version__, PRODUCT, autostart, components, compression, fetcher, models, paths, settings, switch, updates
     st = settings.load()
     vals = st["values"]
     autostart_state = autostart.state()                   # read from Windows every time
@@ -115,7 +115,7 @@ def state() -> dict:
     pending = sorted(k for k, s in settings.BY_KEY.items()
                      if s.get("restart") and k in run and run.get(k) != vals.get(k))
     setup = st["setup"]
-    model = models.CATALOG.get(setup.get("model") or models.DEFAULT, {})
+    model = models.CATALOG.get(switch.current(setup), {})
     return {
         "product": PRODUCT, "version": __version__, "page": _page(),
         "start_with_windows": autostart_state,
@@ -131,6 +131,8 @@ def state() -> dict:
         "hardware": setup.get("hardware") or {},
         "model": {"title": model.get("title"), "quant": model.get("quant"), "license": model.get("license"),
                   "files": setup.get("files") or {}, "prepared": setup.get("prepared") or {}},
+        "no_model": _no_model(),
+        "folders": {"download": str(switch.own_folders(setup)[0]), "mine": [str(d) for d in switch.their_folders(setup)]},
         "models": _models(models, setup),
         "models_later": [{"title": m["title"], "build_title": m["build_title"], "hf": models.hf_page(m)}
                          for m in models.later()],
@@ -139,19 +141,30 @@ def state() -> dict:
     }
 
 
+def _no_model() -> bool:
+    """SumoServe runs without a model: the person skipped it at the first start."""
+    return bool(getattr(_svc, "no_model", False))
+
+
+def _connect(model_id: str) -> None:
+    """The first model is on this PC: SumoServe sets it up and starts with it. No click."""
+    from sumorun import switch
+    switch.use(model_id)
+    print(f"[sumo-run] {model_id} is on this PC: the server stops; the app sets the model up and starts it again", flush=True)
+    _end(RESTART_CODE, 2.5)                   # the page reads "done" first
+
+
 def _models(models, setup: dict) -> list:
     """The picker: the approved models, which one runs, which are prepared on this PC, which have all
-    their files on this PC (the person's folder, the download folder, beside the current model: switch._on_disk) and
+    their files on this PC (the person's folder, the download folder, beside the current model: switch.on_disk) and
     the Hugging Face address of each file (the Download button's tip)."""
     from sumorun import switch
-    current = setup.get("model") or models.DEFAULT
-    base = Path(setup.get("prep_base") or setup.get("prep_dir") or "")
+    current = switch.current(setup)
     out = []
     for mid, m in models.CATALOG.items():
         if not models.offered(mid, current, setup.get("hardware")):      # not run on SumoServe, or not on this card
             continue
-        prep = models.prep_dir_for(mid, base) if str(base) else None
-        have = switch._on_disk(m, setup)
+        have = switch.on_disk(m, setup)
         need = sum(f["bytes"] for f in m["files"] if f["role"] not in have)
         out.append({"id": mid, "title": m["title"], "build": m["quant"], "build_title": m["build_title"],
                     "group": m["group"], "summary": m["summary"], "download_gb": models.download_gb(m),
@@ -160,8 +173,8 @@ def _models(models, setup: dict) -> list:
                     "maker": m["maker"], "size": m["size"], "good_at": m["good_at"], "uncensored": m["uncensored"],
                     "memory_gb": m.get("memory_gb"),
                     "known_issues": m["known_issues"], "hf": models.hf_page(m), "current": mid == current,
-                    "prepared": bool(prep and models.is_prepared(m, prep)),
-                    "on_disk": mid == current or not need,
+                    "prepared": models.is_prepared(m, switch.prep_dir(mid, setup)),
+                    "on_disk": mid == current or switch.complete(m, have),
                     "need_gb": 0 if mid == current else round(need / 1e9, 1),
                     "urls": [models.url(m, f) for f in m["files"]]})
     return out
@@ -305,19 +318,58 @@ def handle_post(h, path: str) -> bool:
     if path in ("/sumorun/models/download", "/sumorun/models/cancel"):
         from sumorun import fetcher
         try:
-            got = fetcher.start(str(json.loads(body or b"{}").get("id") or "")) if path.endswith("/download") \
-                else fetcher.cancel()
+            mid = str(json.loads(body or b"{}").get("id") or "")
+            got = fetcher.cancel() if path.endswith("/cancel") else \
+                fetcher.start(mid, on_done=(lambda: _connect(mid)) if _no_model() else None)
         except ValueError as e:
             h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             return True
         h._json(202 if path.endswith("/download") else 200, {"download": got})
         return True
-    if path in ("/sumorun/models/use", "/sumorun/models/verify", "/sumorun/restart", "/sumorun/models/remove"):
+    if path == "/sumorun/pick-folder":
+        from sumorun import folder_dialog
+        if h.client_address[0] not in ("127.0.0.1", "::1"):      # the window opens on the PC SumoServe runs on
+            h._json(400, {"error": {"type": "invalid_request_error", "message": "Browse works on the PC SumoServe runs on."}})
+            return True
+        try:
+            req = json.loads(body or b"{}")
+            got = folder_dialog.pick(str(req.get("title") or "Choose a folder")[:120], str(req.get("start") or ""))
+        except RuntimeError:
+            h._json(409, {"error": {"type": "invalid_request_error", "message": "A folder window is already open."}})
+        except (ValueError, OSError) as e:
+            h._json(500, {"error": {"type": "server_error", "message": str(e)}})
+        else:
+            h._json(200, {"path": got})
+        return True
+    if path in ("/sumorun/models/use", "/sumorun/models/verify", "/sumorun/restart", "/sumorun/models/remove",
+                "/sumorun/models/folder", "/sumorun/models/connect"):
         from sumorun import fetcher
         if fetcher.running():                  # a restart would end the download
             h._json(409, {"error": {"type": "invalid_request_error", "message":
                                     f"{fetcher.state().get('title')} is downloading. Cancel it or wait for it to finish."}})
             return True
+    if path == "/sumorun/models/folder":       # where the next models download to
+        from sumorun import switch
+        try:
+            switch.set_download_folder(str(json.loads(body or b"{}").get("path") or ""))
+        except (ValueError, OSError) as e:
+            h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            return True
+        h._json(200, {"folders": state()["folders"]})
+        return True
+    if path == "/sumorun/models/connect":      # model files the person has
+        from sumorun import models, switch
+        try:
+            ids = switch.connect_folder(str(json.loads(body or b"{}").get("path") or ""))
+        except (ValueError, OSError) as e:
+            h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            return True
+        found = [f"{models.CATALOG[i]['title']} {models.CATALOG[i]['build_title']}" for i in ids]
+        start = _no_model()
+        if start:
+            _connect(ids[0])
+        h._json(200, {"found": found, "restarting": start})
+        return True
     if path == "/sumorun/models/remove":
         from sumorun import switch
         try:

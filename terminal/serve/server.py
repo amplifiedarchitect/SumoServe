@@ -585,6 +585,20 @@ class MockEngine:
             yield t
 
 
+class NoEngine:
+    """No model is connected: the page and its settings work, a request for an answer gets MESSAGE."""
+    MESSAGE = "No model is connected. Download and connect one in SumoServe's settings."
+    PATHS = ("/load", "/v1/load", "/v1/vram", "/completion", "/v1/chat/completions", "/v1/messages",
+             "/v1/messages/count_tokens", "/v1/responses")
+    max_context = known_ctx = 0
+
+    def alive(self) -> bool:
+        return False
+
+    def generate(self, ids, max_new, sampling, cancel, embeddings=None):
+        raise EngineDied(self.MESSAGE)
+
+
 START_RETRIES = max(0, int(os.environ.get("SUMOSERVE_START_RETRIES", "3") or 0))
 
 
@@ -4870,6 +4884,10 @@ class Service:
         """forced_call's opening of the call the reply must make, in this model's spelling."""
         return self._force_text(force) if self._force_text is not None else force
 
+    @property
+    def no_model(self) -> bool:
+        return isinstance(self.engine, NoEngine)
+
     def loaded(self) -> bool:
         return not hasattr(self.engine, "alive") or self.engine.alive()
 
@@ -8384,7 +8402,8 @@ def make_handler(svc: Service):
                 self.end_headers()
                 self.wfile.write(body)
             elif path in ("/health", "/api/health"):
-                self._json(200, {"status": "ok", "max_context": svc.reported_ctx(), "model": svc.model,
+                self._json(200, {"status": "ok", "max_context": svc.reported_ctx(), "model": None if svc.no_model else svc.model,
+                                 **({"no_model": True} if svc.no_model else {}),
                                  "family": svc.family,
                                  "images": svc.has_vision(), "api_key": bool(svc.api_key),
                                  "image_generation": svc.images is not None,
@@ -8515,6 +8534,13 @@ def make_handler(svc: Service):
                 return
             # the same for the slot files: else any site could overwrite a saved conversation or replace the live one
             if path.startswith("/slots/") and not self._own_page("conversations can be saved or restored"):
+                return
+            if svc.no_model and (path in NoEngine.PATHS or path.startswith("/slots/")):
+                if path != "/load":                         # its body is read above
+                    self._body()
+                error = {"type": "server_error", "code": "no_model", "message": NoEngine.MESSAGE}
+                self._json(503, responses_error_body(NoEngine.MESSAGE, "server_error", code="no_model")
+                           if path == "/v1/responses" else {"error": error})
                 return
             if path == "/unload":                            # give the GPU back now (between requests)
                 try:
@@ -10061,7 +10087,7 @@ def _main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> i
             event_sink = None
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--engine", choices=["mock", "sumoserve"], default="mock")
+    ap.add_argument("--engine", choices=["mock", "sumoserve", "none"], default="mock")
     ap.add_argument("--config", help="sumoserve engine config (JSON: exe, args, cwd, tokenizer, model_name), "
                                      "written by setup.py")
     ap.add_argument("--host", default=None,
@@ -10415,6 +10441,9 @@ def _main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> i
                                  linux_desktop()) if not groups and not split else None
         if note:                                        # #560 #516: before --open starts a browser on that card
             print(note, flush=True)
+    elif a.engine == "none":
+        effort_end = None
+        engine, vision, sampling_defaults = NoEngine(), None, {}
     else:
         effort_end = None
         engine, vision, sampling_defaults = MockEngine(tok, a.script or [
@@ -10424,7 +10453,7 @@ def _main(argv=None, *, lifecycle_event=None, interrupt_exit_code: int = 0) -> i
     # the model's own chat template (exported with its tokenizer), else the original model's
     tpl = tpath / "chat_template.jinja"
     svc = Service(engine, tok, ChatTemplate(tpl if tpl.exists() else ROOT / "serve/chat_template.jinja"),
-                  model_name=default_model_name(cfg), vision=vision,
+                  model_name="" if a.engine == "none" else default_model_name(cfg), vision=vision,
                   sampling_defaults=sampling_defaults,
                   fit_max_tokens=a.fit_max_tokens or (not a.no_fit_max_tokens and cfg.get("fit_max_tokens") is not False))
     svc.launch_attestation = launch_attestation

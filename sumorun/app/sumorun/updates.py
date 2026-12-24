@@ -20,7 +20,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from . import __version__, components, download, feeds, fetcher, hardware, models, paths, settings, signing
+from . import __version__, components, download, feeds, fetcher, hardware, models, paths, settings, signing, switch
 
 UPDATE_CODE = 76                   # the server's exit code that asks the app to install the update
 EVERY, FIRST = 3600.0, 5.0         # seconds between checks (10% jitter), and before the first one
@@ -136,8 +136,11 @@ def check_now() -> str:
 def _component_ids() -> list:
     """The server folder and the engine of the model in use."""
     info = settings.setup_info()
-    model = models.CATALOG.get(info.get("model") or models.DEFAULT)
-    if store_build() or not model:
+    now = switch.current(info)
+    if store_build() or now is None:
+        return [] if store_build() else ["server"]
+    model = models.CATALOG.get(now)
+    if not model:
         return []
     return ["server", components.engine_id(model["family"], hardware.engine_for(info.get("hardware") or hardware.survey()))]
 

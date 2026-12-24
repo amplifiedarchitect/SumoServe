@@ -54,6 +54,7 @@ const SumoServe = (() => {
     renderEngine();
     renderPending();
     renderAbout();
+    renderNoModel();
     if (lastM) metrics(lastM);
     if (window.SumoBench) SumoBench.now();   // opened on #bench, the tab was painted before this answer came
     if (st && st.download && st.download.state === "downloading") pollDownload();
@@ -133,6 +134,7 @@ const SumoServe = (() => {
     if (restarting) return ["loading", "Restarting", ""];
     if (offline) return ["down", "Not running", "Open SumoServe from the Start menu to start it"];
     if (!live || !live.state) return ["idle", "Connecting…", ""];
+    if (noModel()) return ["idle", "No model connected", "Download and connect one in settings"];
     if (live.state === "unloaded") return ["idle", "Ready · model unloaded", "The next message loads it (about a minute)"];
     if (live.state === "reading") return ["busy", "Reading the prompt", live.prompt_total ? `${fmt(pctOf(live.prompt_read, live.prompt_total))}% of ${kfmt(live.prompt_total)} tokens` : ""];
     if (live.state === "generating") return ["busy", "Writing", `${fmt(live.tok_s, 1)} tokens/s`];
@@ -285,6 +287,21 @@ const SumoServe = (() => {
   }
   $("sr-pending-restart").addEventListener("click", () => restart());
 
+  // ------------------------------------------------------------------ no model connected (skipped at the first start)
+  const noModel = () => !!(st && st.no_model);
+  function renderNoModel() {
+    const d = (st && st.download) || {}, on = d.state === "downloading";
+    $("sr-nomodel").hidden = !noModel();
+    $("sr-nomodel-text").textContent = on
+      ? `Downloading ${d.title}: ${Math.floor(pctOf(d.done, d.total))}%. SumoServe connects it when it is done.`
+      : "No models connected, download and connect in settings";
+  }
+  $("sr-nomodel-btn").onclick = () => {
+    openDrawer(true);
+    const box = $("sr-g-models");
+    if (box) box.scrollIntoView({block: "start"});
+  };
+
   // ------------------------------------------------------------------ the top bar's strip: updates and new models
   let up = {}, upTimer = 0, upModel = null, updating = false;
   let checked = "", checking = false;     // Check now in About: its answer
@@ -426,10 +443,16 @@ const SumoServe = (() => {
       <table class="sr-cost sr-models"><thead><tr><th>Model</th><th>Card</th><th>Memory</th><th>Download</th><th>Installed</th><th></th></tr></thead>
       <tbody>${families(all).map((f) => `<tr class="sr-fam"><td colspan="6"><b>${esc(famName(f.head))}</b><span class="muted">${esc(famInfo(f.head))}</span></td></tr>${f.list.map(row).join("")}`).join("")}${((st && st.models_later) || []).map((m) => `<tr><td colspan="4">${ext(m.hf, `${m.title} ${m.build_title}`)}</td><td colspan="2" class="muted">Comes with a SumoServe update</td></tr>`).join("")}</tbody></table>
       <p class="sr-note">Card: graphics memory required. Memory: card and PC memory combined. Download: total size, or the remaining size for a model not yet on this PC.</p>`;
+    const folder = (id, label, value, hint, note) => `<div class="sr-row sr-model-pick"><label for="${id}">${label}</label>
+      <div class="sr-model-line"><input class="st-input" id="${id}" type="text" value="${esc(value)}" placeholder="${esc(hint)}" spellcheck="false"${busy ? " disabled" : ""}>
+        <button class="st-btn st-btn--secondary sr-model-btn" type="button" data-browse="${id}"${busy ? " disabled" : ""}>Browse...</button></div>
+      <p class="sr-note">${note}</p></div>`;
+    const folders = folder("sr-dir", "Download folder", ((st && st.folders) || {}).download || "", "", "New models go here, with the copy SumoServe prepares. Models already on this PC stay where they are.") +
+      folder("sr-mine", "Connect model files you already have", "", "D:\\Models", "Choose their folder. SumoServe finds the models in it and leaves the files in place.");
     return `<div id="sr-g-models"><div class="sr-row sr-model-pick"><label for="sr-model">Model</label>
-      <div class="sr-model-line"><select class="st-input" id="sr-model">${families(here).map(group).join("")}</select>
+      <div class="sr-model-line"><select class="st-input" id="sr-model"${here.length ? "" : " disabled"}>${families(here).map(group).join("") || "<option>No models connected</option>"}</select>
         <button class="st-btn st-btn--primary sr-model-btn" type="button" id="sr-model-use" hidden>Use this model</button>
-        <button class="st-btn st-btn--secondary sr-model-btn" type="button" id="sr-model-check" data-verify="1">Check files</button></div></div>${list}</div>`;
+        <button class="st-btn st-btn--secondary sr-model-btn" type="button" id="sr-model-check" data-verify="1"${here.length ? "" : " hidden"}>Check files</button></div></div>${list}${folders}</div>`;
   }
   const dlText = (d) => d.checking != null ? `Checking the file · ${fmt(d.checking)}%` : `Downloading ${fmt((d.done || 0) / 1e9, 1)} of ${fmt((d.total || 0) / 1e9, 1)} GB${d.bps ? ` · ${fmt(d.bps / 1e6, 0)} MB/s` : ""}`;
   function refreshModels() {
@@ -448,12 +471,14 @@ const SumoServe = (() => {
         let d;
         try { d = (await api("sumorun/download")).download || {}; } catch (e) { continue; }
         if (st) st.download = d;
+        renderNoModel();
         if (d.state === "downloading") {
           const bar = $("sr-dl-bar"), txt = $("sr-dl-text");
           if (bar) bar.style.width = `${pctOf(d.done, d.total)}%`;
           if (txt) txt.textContent = dlText(d);
           continue;
         }
+        if (d.state === "done" && noModel()) { followSetup("Connecting the model", d.title); return; }
         if (d.state === "done") toast("success", "Downloaded", `${d.title} is ready. Select it in Model to use it.`, 6000);
         if (d.state === "failed") toast("error", "Download failed", d.error, 9000);
         await loadState();
@@ -471,7 +496,35 @@ const SumoServe = (() => {
       return;
     }
     refreshModels();
+    renderNoModel();
     pollDownload();
+  }
+  async function browseAction(id) {
+    try {
+      const r = await api("sumorun/pick-folder", {start: $(id).value, title: id === "sr-dir" ? "Download models to this folder" : "Select the folder that contains the model files"});
+      if (r.path) { $(id).value = r.path; await folderAction(id); }
+    } catch (e) {
+      toast("error", "Folder not opened", `${e.message} Enter the folder path instead.`, 7000);
+    }
+  }
+  async function folderAction(id) {
+    const path = $(id).value.trim();
+    if (!path) return;
+    try {
+      if (id === "sr-dir") {
+        st.folders = (await api("sumorun/models/folder", {path})).folders;
+        toast("success", "Download folder", `New models go to ${st.folders.download}.`, 5000);
+      } else {
+        const r = await api("sumorun/models/connect", {path});
+        if (r.restarting) { followSetup("Connecting the model", r.found[0]); return; }
+        toast("success", "Connected", `${r.found.join(", ")}. Select it in Model to use it.`, 7000);
+      }
+    } catch (e) {
+      toast("error", id === "sr-dir" ? "Folder not changed" : "Not connected", e.message, 9000);
+      return;
+    }
+    await loadState();
+    refreshModels();
   }
   async function removeAction(id) {
     const m = ((st && st.models) || []).find((x) => x.id === id);
@@ -500,8 +553,9 @@ const SumoServe = (() => {
     const fetches = id && !m.prepared && !m.on_disk;
     const words = id ? `Switch to ${name}?${fetches ? ` It downloads up to ${gib(m.download_gb)} first.` : ""}` : "Check the model files?";
     if (!(await askConfirm(words, id ? "Switch" : "Check"))) return;
+    const title = id ? noModel() ? "Connecting the model" : "Switching the model" : "Checking the model files";
     openDrawer(false);
-    overlay(id ? "Switching the model" : "Checking the model files", "stop", id ? name : m.build_title, 8);
+    overlay(title, "stop", id ? name : m.build_title, 8);
     try {
       await api(id ? "sumorun/models/use" : "sumorun/models/verify", id ? {id} : {});
     } catch (e) {
@@ -509,6 +563,11 @@ const SumoServe = (() => {
       toast("error", id ? "Model switch failed" : "Model check failed", e.message, 7000);
       return;
     }
+    followSetup(title, id ? name : m.build_title);
+  }
+  async function followSetup(title, name) {
+    openDrawer(false);
+    overlay(title, "stop", name, 8);
     const t0 = Date.now();
     while (Date.now() - t0 < 60000) { if (!(await healthNow())) break; await wait(500); }
     // the app serves its setup page on this port while it works: show it (it comes back here when ready)
@@ -560,9 +619,14 @@ const SumoServe = (() => {
     $("sr-foot-msg").textContent = !n ? "No changes." : `${n} change${n > 1 ? "s" : ""}${need ? ": the server restarts to use them (about a minute)" : ""}.`;
   }
   $("sr-form").addEventListener("input", markDirty);
-  $("sr-form").addEventListener("change", (e) => { if (e.target.id === "sr-model") pickChanged(); else markDirty(); });
+  $("sr-form").addEventListener("change", (e) => {
+    if (e.target.id === "sr-model") pickChanged();
+    else if (e.target.id === "sr-dir" || e.target.id === "sr-mine") folderAction(e.target.id);
+    else markDirty();
+  });
   $("sr-form").addEventListener("click", (e) => {
     const mb = e.target.closest(".sr-model-btn");
+    if (mb && mb.dataset.browse) { browseAction(mb.dataset.browse); return; }
     if (mb && mb.dataset.remove) { removeAction(mb.dataset.remove); return; }
     if (mb && (mb.dataset.download || mb.dataset.cancel)) { downloadAction(mb.dataset.download || ""); return; }
     if (mb) { modelAction(mb.dataset.verify ? "" : mb.dataset.use || ""); return; }
@@ -745,6 +809,6 @@ const SumoServe = (() => {
     if (typed && !$("input").value) { $("input").value = typed; $("input").dispatchEvent(new Event("input", {bubbles: true})); }
   } catch (e) { /* nothing kept */ }
   loadState();
-  return {metrics, unreachable, restart, openDrawer, state: () => st};
+  return {metrics, unreachable, restart, openDrawer, noModel, state: () => st};
 })();
 window.SumoServe = SumoServe;

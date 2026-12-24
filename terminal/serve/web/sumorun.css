@@ -56,6 +56,8 @@
 .sr-banner svg{color:var(--st-accent);flex:none}
 .sr-banner span{flex:1}
 .sr-strip{flex:none;border-radius:0;border-width:0 0 1px;padding:6px var(--st-s-6);font-size:var(--st-fs-md)}
+.sr-strip--warn{background:color-mix(in srgb,var(--sr-warn) 14%,transparent);border-color:color-mix(in srgb,var(--sr-warn) 45%,transparent)}
+.sr-strip--warn svg{color:var(--sr-warn)}
 .sr-strip .st-btn{height:32px;padding:0 14px}
 .sr-strip .st-btn--icon{width:32px;padding:0}
 .sr-strip .st-progress{flex:1;max-width:320px;height:6px}
