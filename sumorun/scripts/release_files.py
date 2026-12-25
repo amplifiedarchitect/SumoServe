@@ -143,19 +143,12 @@ def whats_new(version: str) -> str:
     return part.group(1).strip() if part else sys.exit(f"sumorun/WHATS_NEW.md has no section {version}")
 
 
-NEMO = ("engine/src/nemochonk", "engine/include/sumoserve/nemochonk", "engine/tests/nemochonk")      # its own project
-SCRIPT = "sumorun/scripts/engine_build.bat"
-
-
-def same_source(a: str, b: str, program: str) -> bool:
-    """A program's own source differs between commits a and b in comment lines only, and the build script lost or changed
-    no code line (new lines are another engine's build mode)."""
-    own = [NEMO[0], NEMO[1]] if "nemochonk" in program else ["engine", *(f":(exclude){p}" for p in NEMO)]
-    for paths, signs in ((own, ("+", "-")), ([SCRIPT], ("-",))):
-        for line in git("diff", "-U0", a, b, "--", *paths).splitlines():
+def comments_only(a: str, b: str) -> bool:
+    """engine/ and the engine build script differ between commits a and b in comment lines only."""
+    for line in git("diff", "-U0", a, b, "--", "engine", "sumorun/scripts/engine_build.bat").splitlines():
+        if line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
             body = line[1:].strip()
-            if line.startswith(signs) and not line.startswith(("+++", "---")) and body and \
-                    not body.startswith(("//", "#", "rem ", ";", "echo usage")):
+            if body and not body.startswith(("//", "#", "rem ", ";")):
                 return False
     return True
 
@@ -222,8 +215,8 @@ def main() -> None:
             else:
                 made = built_commit(tag, f)
                 if made and args.public:
-                    if not same_source(made, commit, f["name"]):
-                        sys.exit(f"the source of {f['name']} changed in code since {made[:9]} built it: rebuild the engines first")
+                    if not comments_only(made, commit):
+                        sys.exit(f"engine/ changed in code since {made[:9]} built {f['name']}: rebuild the engines first")
                     made = args.public
                 src = (f"{what}, built from commit `{made[:9]}` of this repository (`engine/`, `sumorun/scripts/engine_build.bat`)"
                        if made else
