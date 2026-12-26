@@ -16,7 +16,7 @@ API is raised when these parts change: the app runs only a server folder made fo
 import importlib
 
 API = 1
-NAMES = ("qwen4", "flash_next", "inkling_2_mini", "nemochonk")          # in the order the lists show them
+NAMES = ("qwen4", "flash_next", "inkling_2_mini", "nemochonk", "muse_glimmer")          # in the order the lists show them
 
 
 def load() -> dict:

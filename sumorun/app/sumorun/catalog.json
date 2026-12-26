@@ -37,6 +37,15 @@
      "tested": {"on": "2026-12-20", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers"}, "known_issues": []},
     {"id": "nemochonk-nano-95b-a7b-ultra", "family": "nemochonk", "build": "Ultra", "published": "2026-12-23", "group": "Larger model",
      "summary": "Mistral 5 Nano: strong answers, tools and pictures; needs about 56 GB of video memory and PC memory together.",
-     "card_gib": 8, "memory_gb": 56, "tested": {"on": "2026-12-22", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers, tools, pictures, benchmark runs"}, "known_issues": []}
+     "card_gib": 8, "memory_gb": 56, "tested": {"on": "2026-12-22", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers, tools, pictures, benchmark runs"}, "known_issues": []},
+    {"id": "muse-glimmer-1.5-30b-gsq-rco-iq3_s", "family": "muse_glimmer", "build": "GSQ-RCO-IQ3_S", "group": "Larger model",
+     "summary": "Meta's Muse Glimmer, all of it on the graphics card, with a draft model for faster writing.",
+     "card_gib": 16, "memory_gb": 24,
+     "tested": {"on": "2026-12-25", "cards": ["RTX 3090 Ti 24 GB"], "result": "loads, answers, tools, pictures, two benchmark runs"},
+     "known_issues": ["It always thinks before it answers; thinking can be set to low, not off.", "A large picture takes about 8 seconds to read the first time."]},
+    {"id": "muse-glimmer-1.5-30b-gsq-rco-iq2_xs", "family": "muse_glimmer", "build": "GSQ-RCO-IQ2_XS", "group": "Less memory",
+     "summary": "Muse Glimmer for 8 to 12 GB cards: the smallest build; an 8 GB card shares the work with the processor.",
+     "card_gib": 8, "memory_gb": 16, "tested": {"on": "2026-12-26", "cards": ["GTX 1070 Ti 8 GB"], "result": "loads, answers"},
+     "known_issues": ["It always thinks before it answers; thinking can be set to low, not off.", "Slower than Qwen4 on an 8 GB card: about 8 tokens a second on a GTX 1070 Ti."]}
   ]
 }

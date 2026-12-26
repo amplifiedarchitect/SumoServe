@@ -70,6 +70,9 @@ ENGINE_INK = BUILD / "engine-fn" / "src" / "inkling2" / "sumoserve-inkling.exe"
 ENGINE12_INK = BUILD / "engine-fn-cuda12" / "src" / "inkling2" / "sumoserve-inkling.exe"
 # NemoChonk-Nano-95B-A7B's own program (engine_build.bat build nc; CUDA 13 only)
 ENGINE_NC = BUILD / "engine-nc" / "sumoserve-engine-nemochonk.exe"
+# Muse Glimmer 1.5 30B's own program (engine_build.bat build gl; CUDA 13 only)
+ENGINE_GL = BUILD / "engine-gl" / "sumoserve-engine-glimmer.exe"
+ENGINE12_GL = BUILD / "engine-gl-cuda12" / "sumoserve-engine-glimmer.exe"
 VISION = BUILD / "vision" / "bin" / "sumoserve-vision.exe"
 
 # the server's entry files; everything they import comes with them
@@ -77,6 +80,7 @@ SERVER_ROOTS = ["serve/server.py", "serve/sumorun_routes.py", "sumoserve_control
                 "tools/qwen4_split_gguf.py", "tools/iq_pack.py", "tools/qwen4_mtp_rt.py",
                 "sumoserve_control/inkling_family.py", "tools/inkling_tokenizer.py",
                 "sumoserve_control/nemochonk_family.py", "tools/nemochonk_tokenizer.py",
+                "sumoserve_control/glimmer_family.py", "sumoserve_control/glimmer_fit.py",
                 *(f"families/{f.name}" for f in sorted((TERM / "families").glob("*.py")))]
 RUNTIME_DROP_DIRS = {"Scripts", "include", "libs"}                     # at the runtime's top
 STDLIB_DROP = {"ensurepip", "lib2to3", "idlelib", "tkinter", "turtledemo", "test", "unittest/test"}
@@ -252,7 +256,7 @@ def _copy_imports(exes: list[Path], cuda: Path, dst: Path) -> list[str]:
 
 def stage_engine(dst: Path) -> list[str]:
     for src, how in ((ENGINE, "build / vision"), (VISION, "build / vision"), (ENGINE_FN, "configure fn, then build fn"),
-                     (ENGINE_INK, "configure fn, then build fn"), (ENGINE_NC, "build nc")):
+                     (ENGINE_INK, "configure fn, then build fn"), (ENGINE_NC, "build nc"), (ENGINE_GL, "build gl")):
         if not src.is_file():
             fail(f"missing {src} (run sumorun/scripts/engine_build.bat {how})")
     dst.mkdir(parents=True, exist_ok=True)
@@ -260,20 +264,23 @@ def stage_engine(dst: Path) -> list[str]:
     shutil.copy2(ENGINE_FN, dst / "sumoserve-engine-fn.exe")      # same CUDA 13 libraries as the Qwen4 engine
     shutil.copy2(ENGINE_INK, dst / "sumoserve-engine-inkling.exe")       # Inkling-2-Mini's own program
     shutil.copy2(ENGINE_NC, dst / "sumoserve-engine-nemochonk.exe")      # NemoChonk-Nano-95B-A7B's own program
+    shutil.copy2(ENGINE_GL, dst / "sumoserve-engine-glimmer.exe")        # Muse Glimmer 1.5 30B's own program
     shutil.copy2(VISION, dst / "sumoserve-vision.exe")
-    return _copy_imports([ENGINE, ENGINE_FN, ENGINE_INK, ENGINE_NC, VISION], _cuda_bin(), dst)
+    return _copy_imports([ENGINE, ENGINE_FN, ENGINE_INK, ENGINE_NC, ENGINE_GL, VISION], _cuda_bin(), dst)
 
 
 def stage_engine12(dst: Path) -> list[str]:
     """The engine for older cards; the picture reader is engine/'s (it runs on the CPU)."""
     if not ENGINE12.is_file():
         fail(f"missing {ENGINE12} (run sumorun/scripts/engine_build.bat configure cuda12, then build cuda12)")
-    if not ENGINE12_INK.is_file():
-        fail(f"missing {ENGINE12_INK} (run sumorun/scripts/engine_build.bat build fn12)")
+    for exe, how in ((ENGINE12_INK, "build fn12"), (ENGINE12_GL, "build gl12")):
+        if not exe.is_file():
+            fail(f"missing {exe} (run sumorun/scripts/engine_build.bat {how})")
     dst.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ENGINE12, dst / "sumoserve-engine.exe")
     shutil.copy2(ENGINE12_INK, dst / "sumoserve-engine-inkling.exe")
-    return _copy_imports([ENGINE12, ENGINE12_INK], _cuda12_bin(), dst)
+    shutil.copy2(ENGINE12_GL, dst / "sumoserve-engine-glimmer.exe")
+    return _copy_imports([ENGINE12, ENGINE12_INK, ENGINE12_GL], _cuda12_bin(), dst)
 
 
 # ---------- runtime, app, assets, licenses ----------

@@ -214,4 +214,26 @@ inline bool query_other_processes(const char* pci_bus_id, std::vector<Process>& 
     return ok;
 }
 
+/// The card's free memory as the driver counts it for all programs together. On Windows CUDA's own figure is lower:
+/// it is this process's share, not what is unused. 0: the driver could not be asked.
+inline uint64_t query_free_bytes(const char* pci_bus_id) {
+    if (pci_bus_id == nullptr || pci_bus_id[0] == '\0') return 0;
+    struct Memory { unsigned long long total, free, used; } mem{};
+    using NvmlMemory = int (*)(void*, Memory*);
+    uint64_t out = 0;
+    void* lib = detail::open_lib();
+    if (lib == nullptr) return 0;
+    auto init = (detail::NvmlInit) detail::sym(lib, "nvmlInit_v2");
+    auto shutdown = (detail::NvmlInit) detail::sym(lib, "nvmlShutdown");
+    auto by_pci = (detail::NvmlHandleByPci) detail::sym(lib, "nvmlDeviceGetHandleByPciBusId_v2");
+    auto memory = (NvmlMemory) detail::sym(lib, "nvmlDeviceGetMemoryInfo");
+    if (init && by_pci && memory && init() == 0) {
+        void* dev = nullptr;
+        if (by_pci(pci_bus_id, &dev) == 0 && dev != nullptr && memory(dev, &mem) == 0) out = mem.free;
+        if (shutdown) shutdown();
+    }
+    detail::close_lib(lib);
+    return out;
+}
+
 }  // namespace sumoserve::program::gpu_report

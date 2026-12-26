@@ -2,6 +2,12 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.5
+
+- **New model: Muse Glimmer 1.5 30B, from Meta.** Chat, code, tools and pictures, all on your own computer. Pick it in the model list.
+- **Two sizes.** The larger one is for graphics cards with 16 GB or more. The smaller one runs on cards from 8 GB; there it shares the work with your processor and writes slower.
+- **Fixed:** the Benchmark tab counts the picture right with models that always think first.
+
 ## 0.1.4
 
 - **Remove any model, the one in use too.** SumoServe goes on with another model on your computer, or with none until you pick one.

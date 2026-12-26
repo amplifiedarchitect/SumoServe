@@ -82,11 +82,13 @@ engine_linux() {   # as engine_build.bat
   compile engine "$out/flash-next" "sumoserve sumoserve-inkling" "${cuda[@]}" "${common[@]}"
   toolkit "$CUDA13" "75-real;86-real;89-real;120a"
   compile engine/src/nemochonk "$out/nemochonk" ncx "${cuda[@]}" -DNCX_FLEET_RPATH=OFF
+  compile engine/src/glimmer "$out/glimmer" sumoserve-glimmer "${cuda[@]}"
   compile terminal/tools/vision "$out/vision" sumoserve-vision "-DCMAKE_EXE_LINKER_FLAGS=$libs"
   cp "$out/qwen4/sumoserve" "$out/engine/sumoserve-engine"
   cp "$out/flash-next/sumoserve" "$out/engine/sumoserve-engine-fn"
   cp "$out/flash-next/src/inkling2/sumoserve-inkling" "$out/engine/sumoserve-engine-inkling"
   cp "$out/nemochonk/ncx" "$out/engine/sumoserve-engine-nemochonk"
+  cp "$out/glimmer/sumoserve-glimmer" "$out/engine/sumoserve-engine-glimmer"
   cp "$out/vision/bin/sumoserve-vision" "$out/engine/"
   cp "$CUDA13"/lib/lib{cublas,cublasLt,cudart}.so.13 "$out/engine/"
 

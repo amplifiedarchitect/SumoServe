@@ -41,6 +41,7 @@ WHAT = {
     "sumoserve-engine-fn.exe": "SumoServe's engine for Qwen3.8-Flash-Next",
     "sumoserve-engine-inkling.exe": "SumoServe's engine for Inkling-2-Mini",
     "sumoserve-engine-nemochonk.exe": "SumoServe's engine for NemoChonk-Nano-95B-A7B",
+    "sumoserve-engine-glimmer.exe": "SumoServe's engine for Muse Glimmer 1.5 30B",
     "cublas64_12.dll": "NVIDIA cuBLAS", "cublasLt64_12.dll": "NVIDIA cuBLASLt", "cudart64_12.dll": "NVIDIA CUDA runtime",
     "cublas64_13.dll": "NVIDIA cuBLAS", "cublasLt64_13.dll": "NVIDIA cuBLASLt",
 }
@@ -122,8 +123,10 @@ def cuda13_matches() -> dict:
 
 # archive (cuda13 / cuda12) -> file in it -> the build that made it (stage.py's sources)
 BUILT_FROM = {"cuda13": {"sumoserve-engine.exe": stage.ENGINE, "sumoserve-engine-fn.exe": stage.ENGINE_FN,
-                         "sumoserve-engine-inkling.exe": stage.ENGINE_INK, "sumoserve-engine-nemochonk.exe": stage.ENGINE_NC},
-              "cuda12": {"sumoserve-engine.exe": stage.ENGINE12, "sumoserve-engine-inkling.exe": stage.ENGINE12_INK}}
+                         "sumoserve-engine-inkling.exe": stage.ENGINE_INK, "sumoserve-engine-nemochonk.exe": stage.ENGINE_NC,
+                         "sumoserve-engine-glimmer.exe": stage.ENGINE_GL},
+              "cuda12": {"sumoserve-engine.exe": stage.ENGINE12, "sumoserve-engine-inkling.exe": stage.ENGINE12_INK,
+                         "sumoserve-engine-glimmer.exe": stage.ENGINE12_GL}}
 
 
 def built_commit(tag: str, f: dict) -> str | None:
@@ -152,14 +155,17 @@ def whats_new(version: str) -> str:
     return part.group(1).strip() if part else sys.exit(f"sumorun/WHATS_NEW.md has no section {version}")
 
 
-NEMO = ("engine/src/nemochonk", "engine/include/sumoserve/nemochonk", "engine/tests/nemochonk")      # its own project
+# engines that are projects of their own: their source folders, and their tests
+ALONE = {"nemochonk": (["engine/src/nemochonk", "engine/include/sumoserve/nemochonk"], ["engine/tests/nemochonk"]),
+         "glimmer": (["engine/src/glimmer"], ["engine/tests/glimmer_*"])}
 SCRIPT = "sumorun/scripts/engine_build.bat"
 
 
 def same_source(a: str, b: str, program: str) -> bool:
     """A program's own source differs between commits a and b in comment lines only, and the build script lost or changed
     no code line (new lines are another engine's build mode)."""
-    own = [NEMO[0], NEMO[1]] if "nemochonk" in program else ["engine", *(f":(exclude){p}" for p in NEMO)]
+    own = next((src for name, (src, _) in ALONE.items() if name in program), None) or \
+        ["engine", *(f":(exclude,glob){p}{'' if '*' in p else '/**'}" for src, tests in ALONE.values() for p in (*src, *tests))]
     for paths, signs in ((own, ("+", "-")), ([SCRIPT], ("-",))):
         for line in git("diff", "-U0", a, b, "--", *paths).splitlines():
             body = line[1:].strip()
@@ -174,7 +180,10 @@ def main() -> None:
     ap.add_argument("--commit", help="the commit the setup was made from (default: build/dist/manifest.json's)")
     ap.add_argument("--public", metavar="SHA", help="the public repository's commit exported from this one "
                     "(export-public-serve.sh): the notes name it in place of this repository's commits")
+    ap.add_argument("--public-of", action="append", default=[], metavar="COMMIT=SHA",
+                    help="the public commit that holds the engines' source as in COMMIT: names the source of an engine older than this release")
     args = ap.parse_args()
+    public_of = dict(pair.split("=", 1) for pair in args.public_of)
     iss = (OUT / "engines.iss").read_text()
     names = dict(re.findall(r'#define Engine(\d+)Name "([^"]+)"', iss))
     setups = sorted(OUT.glob("SumoServe-Setup-*.exe"))
@@ -236,9 +245,10 @@ def main() -> None:
             else:
                 made = built_commit(tag, f)
                 if made and args.public:
-                    if not same_source(made, commit, f["name"]):
-                        sys.exit(f"the source of {f['name']} changed in code since {made[:9]} built it: rebuild the engines first")
-                    made = args.public
+                    if same_source(made, commit, f["name"]):
+                        made = args.public
+                    elif not (made := next((sha for c, sha in public_of.items() if same_source(made, c, f["name"])), None)):
+                        sys.exit(f"the source of {f['name']} changed in code since it was built, and the source it was built from is not public")
                 src = (f"{what}, built from commit `{made[:9]}` of this repository (`engine/`, `sumorun/scripts/engine_build.bat`)"
                        if made else
                        f"{what}, built {f['built']} from this repository's `engine/` folder (`sumorun/scripts/engine_build.bat`)")

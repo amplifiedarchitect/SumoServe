@@ -72,7 +72,7 @@ SCHEMAS = {
             "prepared_gb": _GB, "fits_card_gib": _GB, "bits_per_weight": _GB, "card_gib": _GB, "memory_gb": _GB,
             "uncensored": {"type": "boolean"}, "known_issues": _list(_text(300), 10),
             "tested": _obj({"on": _DATE, "cards": _list(_text(60), 20, 1), "result": _text(300)}),
-            "files": _list(_obj({"role": {"enum": ["shard1", "shard2", "mmproj", "tokenizer", "template"]},
+            "files": _list(_obj({"role": {"enum": ["shard1", "shard2", "draft", "mmproj", "tokenizer", "template"]},
                                  "name": _match(_FILE), "remote": _match(r"^[A-Za-z0-9][\w./-]{0,250}\Z"),
                                  "bytes": _BYTES, "sha256": _SHA, "repo": _REPO, "revision": _REVISION}), 8, 1),
         }), 200)}),

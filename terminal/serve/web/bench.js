@@ -137,7 +137,7 @@ const SumoBench = (() => {
         : {key: "long32k", label: "Long context: 32K tokens", skip: `the context is ${ctxfmt(ctx)}, it needs over 32K`},
       vision ? {key: "picture", label: "Picture", run: async (sig) => {
         const res = await ask([{type: "text", text: "How many red circles are in this picture? Answer with one number."},
-                               {type: "image_url", image_url: {url: picture()}}], 16, sig);
+                               {type: "image_url", image_url: {url: picture()}}], 512, sig);   // room for a model that always thinks first
         return stepResult("picture", "Picture", res, {answer: res.answer.slice(0, 40), right: /(^|\D)7(\D|$)|seven/i.test(res.answer)});
       }} : {key: "picture", label: "Picture", skip: "Read pictures is off"},
     ];

@@ -15,7 +15,10 @@ rem when a tree was configured before these flags.
 rem SUMORUN_JOBS sets the build's jobs (default 8).
 rem A second argument "nc" builds NemoChonk-Nano-95B-A7B's engine into build\engine-nc: its own CMake project
 rem (engine\src\nemochonk, target ncx), copied as sumoserve-engine-nemochonk.exe; CUDA 13 only (RTX 20 and newer).
-rem  engine_build.bat configure | build | vision | parity  [cuda12 | fn | nc]
+rem A second argument "gl" builds Muse Glimmer 1.5 30B's engine into build\engine-gl the same way (engine\src\glimmer,
+rem copied as sumoserve-engine-glimmer.exe); "gl12" is the same with CUDA 12.9 for GTX 10 / Volta. "test" builds and runs
+rem its own tests (synthetic, no model).
+rem  engine_build.bat configure | build | vision | parity | test  [cuda12 | fn | nc | gl | gl12]
 setlocal EnableDelayedExpansion
 rem The repo folder, whole (D:\sumo-serve): a build folder CMake configured in another source folder is configured
 rem again here before it builds (:fresh), never left pointing at the old one.
@@ -45,6 +48,18 @@ if /i "%2"=="fn12" (
   set "VCVER=-vcvars_ver=14.44"
   set "EXTRA=-DSUMOSERVE_EXPERIMENTAL_SM60=ON"
   if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=61-real;70"
+) else if /i "%2"=="gl12" (
+  set "ENG=engine-gl-cuda12"
+  set "CUDA=D:\sumo-serve-tools\cuda12"
+  set "VCVER=-vcvars_ver=14.44"
+  set "EXTRA="
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=61-real;70"
+) else if /i "%2"=="gl" (
+  set "ENG=engine-gl"
+  set "CUDA=D:\sumo-serve-tools\cuda13"
+  set "VCVER="
+  set "EXTRA="
+  if "%SUMORUN_CUDA_ARCHS%"=="" set "SUMORUN_CUDA_ARCHS=75-real;86-real;89-real;120a"
 ) else if /i "%2"=="nc" (
   set "ENG=engine-nc"
   set "CUDA=D:\sumo-serve-tools\cuda13"
@@ -72,6 +87,8 @@ set "PATH=%CUDA%\bin;%CUDA%\bin\x64;%PATH%"
 set "CUDA_PATH=%CUDA%"
 set "CUDAF=%CUDA:\=/%"
 if /i "%2"=="nc" goto :nc
+if /i "%2"=="gl" goto :gl
+if /i "%2"=="gl12" goto :gl
 if /i "%1"=="configure" (
   call :fresh "%OUT%\%ENG%" "%ROOTF%/engine"
   cmake -S "%SRC%" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
@@ -108,7 +125,7 @@ if /i "%1"=="parity" (
   if "!FAIL!"=="1" exit /b 1
   exit /b 0
 )
-echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc]
+echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc^|gl^|gl12]
 exit /b 2
 
 :nc
@@ -134,6 +151,35 @@ if /i "%1"=="build" (
   exit /b 0
 )
 echo usage: engine_build.bat configure^|build nc
+exit /b 2
+
+:gl
+rem Muse Glimmer: the standalone engine\src\glimmer project, with NemoChonk's compiler and runtime settings (above).
+if /i "%1"=="configure" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine/src/glimmer"
+  cmake -S "%SRC%\src\glimmer" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSUMOSERVE_BUILD_TESTS=ON ^
+    -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded ^
+    "-DCMAKE_CUDA_FLAGS=-Xcompiler=/Zc:preprocessor" ^
+    "-DCMAKE_CUDA_ARCHITECTURES=%SUMORUN_CUDA_ARCHS%" ^
+    -DCMAKE_CUDA_COMPILER=%CUDAF%/bin/nvcc.exe -DCUDAToolkit_ROOT=%CUDAF%
+  exit /b !ERRORLEVEL!
+)
+if /i "%1"=="build" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine/src/glimmer"
+  if not exist "%OUT%\%ENG%\CMakeCache.txt" (call "%~f0" configure %2 || exit /b 1)
+  cmake --build "%OUT%\%ENG%" --target sumoserve-glimmer -j %SUMORUN_JOBS%
+  if errorlevel 1 exit /b 1
+  copy /y "%OUT%\%ENG%\sumoserve-glimmer.exe" "%OUT%\%ENG%\sumoserve-engine-glimmer.exe" >nul || exit /b 1
+  call :stamp "%OUT%\%ENG%"
+  exit /b 0
+)
+if /i "%1"=="test" (
+  cmake --build "%OUT%\%ENG%" --target glimmer_protocol_tests glimmer_unit_tests -j %SUMORUN_JOBS% || exit /b 1
+  "%OUT%\%ENG%\glimmer_protocol_tests.exe" || exit /b 1
+  "%OUT%\%ENG%\glimmer_unit_tests.exe"
+  exit /b !ERRORLEVEL!
+)
+echo usage: engine_build.bat configure^|build^|test gl^|gl12
 exit /b 2
 
 :fresh

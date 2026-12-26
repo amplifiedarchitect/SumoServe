@@ -171,6 +171,8 @@ def context_flags(arch) -> tuple[str, ...]:
         return ("--context",)
     if arch == "ling32":
         return ("--ctx",)
+    if arch == "muse-glimmer":
+        return ("--ctx", "--max-context", "--capacity")
     if arch == "qwen4exp_q4_lite":
         return ("--max-ctx", "--max-context", "--ctx")
     return ("--max-context",)
