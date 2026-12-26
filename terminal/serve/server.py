@@ -588,6 +588,16 @@ class MockEngine:
             yield t
 
 
+def reads_pictures(engine) -> bool:
+    """Whether an engine with its own picture reader reads pictures: its word (INFO images=1); before its first start, which
+    a request can come before, whether its arguments name the reader's file."""
+    said = (getattr(engine, "info", None) or {}).get("images")
+    if said is None and not getattr(engine, "known_ctx", 0):
+        args = (getattr(engine, "spawn", None) or (None, ()))[1]
+        return "--mmproj" in args or "--vision" in args
+    return said == 1
+
+
 class NoEngine:
     """No model is connected: the page and its settings work, a request for an answer gets MESSAGE."""
     MESSAGE = "No model is connected. Download and connect one in SumoServe's settings."
@@ -952,8 +962,8 @@ class SumoServeEngine:
         self.log_path = log
         self.proc, self.pump, self.log = None, None, None
         self.ended, self.unloaded = True, True
-        ctx_flag = "--max-context" if "--max-context" in args else "--max-ctx" if "--max-ctx" in args else "--context"
-        self.max_context = int(args[args.index(ctx_flag) + 1]) if ctx_flag in args else 4096
+        ctx_flag = next((f for f in ("--max-context", "--max-ctx", "--context", "--ctx") if f in args), None)   # each engine's own name for it
+        self.max_context = self.asked_ctx = int(args[args.index(ctx_flag) + 1]) if ctx_flag else 4096
         self.tail_role_token = inkling_dialect.tail_role_token_of(args)   # the engine's --tail-role-token (-1: none): where its prompt checkpoint sits (_slot_prefix)
         self.can_stop = False           # the engine honours a STOP line mid-request (READY <ctx> stop)
         self.can_hold = False            # the engine takes GEN hold=N:ID (READY <ctx> ... hold)
@@ -5234,9 +5244,10 @@ class Service:
 
     def reported_ctx(self) -> int:
         """The context the endpoints report (/v1/status, /v1/models, /props, /health, /slots, /metrics): the engine's,
-        or the last one it reported while it restarts (max_context is 0 until READY, and a client that sizes its
-        prompt from it would send nothing, #351).  Reporting only: requests are checked in prepare()."""
-        return int(getattr(self.engine, "max_context", 0) or getattr(self.engine, "known_ctx", 0) or 0)
+        or the last one it reported while it restarts, or the one it was asked for while it starts the first time
+        (max_context is 0 until READY, and a client that sizes its prompt from it would send nothing, #351).  Reporting only: requests are checked in prepare()."""
+        e = self.engine
+        return int(getattr(e, "max_context", 0) or getattr(e, "known_ctx", 0) or getattr(e, "asked_ctx", 0) or 0)
 
     def output_cap(self) -> int:
         """#6402: the most tokens one answer may run to, for a client that sizes a request from /v1/models.  That is
@@ -5255,7 +5266,7 @@ class Service:
         or an in-process Hy4-Flash / Inkling-2-Mini / Ling-3.2-Air / Qwen4 (sumoserve-q4-lite) engine that reported `images=1`."""
         if self.vision is not None:
             return True
-        return bool((self.hy4 or self.inkling or getattr(self, "ling32", False) or getattr(self, "q4s", False) or getattr(self, "nemochonk", False) or getattr(self, "muse", False)) and (getattr(self.engine, "info", None) or {}).get("images") == 1)
+        return bool((self.hy4 or self.inkling or getattr(self, "ling32", False) or getattr(self, "q4s", False) or getattr(self, "nemochonk", False) or getattr(self, "muse", False)) and reads_pictures(self.engine))
 
     def inkling_default_budget(self, effort) -> int:
         """Inkling's default thinking budget at a level: SUMOSERVE_INKLING_THINKING_BUDGET (or the config's inkling_thinking_budget) names one number
@@ -6298,7 +6309,7 @@ class Service:
         muse_pictures = bool(images) and getattr(self, "muse", False) and not isinstance(self.vision, MuseVision)
         if images and (self.hy4 or self.inkling or getattr(self, "ling32", False) or q4s_pictures or nemo_pictures or muse_pictures):    # Hy4-Flash / Inkling-2-Mini / Ling-3.2-Air / Qwen4 (sumoserve-q4-lite) / NemoChonk / Muse Glimmer: the engine reads pictures directly (INFO images=1)
             kind_mod = inkling_kind if self.inkling else nemochonk_kind if nemo_pictures else muse_kind if muse_pictures else ling32_kind if (getattr(self, "ling32", False) or q4s_pictures) else hy4_kind
-            if (getattr(self.engine, "info", None) or {}).get("images") != 1:
+            if not reads_pictures(self.engine):
                 raise ValueError(qwen4_kind.NO_IMAGES_REPLY if q4s_pictures else kind_mod.NO_IMAGES_REPLY)
             if self.offline and any(src.startswith(("http://", "https://")) for src in images):
                 raise ValueError("offline mode cannot download an image URL; send a data: image instead")

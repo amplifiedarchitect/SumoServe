@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from serve.frontend import ChatTemplate
-from serve.server import ByteTokenizer, EngineDied, EngineStuck, MockEngine, Service, SumoServeEngine, serve
+from serve.server import ByteTokenizer, EngineDied, EngineStuck, MockEngine, Service, SumoServeEngine, reads_pictures, serve
 
 
 class ResidentEngine(SumoServeEngine):
@@ -117,6 +117,37 @@ class Lifecycle(unittest.TestCase):
         proc.terminate.assert_called_once()
         proc.kill.assert_not_called()
         self.assertIsNone(engine.proc)
+
+    def test_before_the_first_load_the_context_and_pictures_come_from_the_arguments(self):
+        for flag in ("--max-context", "--max-ctx", "--context", "--ctx"):
+            engine = SumoServeEngine("missing-executable", [flag, "262144"], lazy=True)
+            self.assertEqual(engine.max_context, 262144, flag)
+            self.assertFalse(reads_pictures(engine), flag)
+        for flag in ("--mmproj", "--vision"):
+            engine = SumoServeEngine("missing-executable", ["--ctx", "8192", flag, "reader.gguf"], lazy=True)
+            self.assertTrue(reads_pictures(engine), flag)
+            engine.known_ctx = 8192                      # it ran: only its own word counts
+            self.assertFalse(reads_pictures(engine), flag)
+            engine.info["images"] = 1
+            self.assertTrue(reads_pictures(engine), flag)
+            engine.info["images"] = 0
+            self.assertFalse(reads_pictures(engine), flag)
+
+    def test_health_before_the_first_load_of_a_model_that_reads_pictures(self):
+        tok = ByteTokenizer()
+        args = ["--model", "model.gguf", "--ctx", "262144", "--mmproj", "reader.gguf"]
+        engine = SumoServeEngine("missing-executable", args, lazy=True, muse=True)
+        svc = Service(engine, tok, ChatTemplate(Path(__file__).parent / "chat_template.jinja"), model_name="muse-glimmer")
+        httpd = serve(svc, port=0)
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{httpd.server_address[1]}/health") as r:
+                health = json.loads(r.read())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+        self.assertEqual((health["max_context"], health["images"], health["loaded"]), (262144, True, False))
+        engine.max_context = 0                           # what a start sets until the engine is ready
+        self.assertEqual((svc.reported_ctx(), svc.has_vision()), (262144, True))
 
     def test_native_lazy_constructor_does_not_start_a_process(self):
         engine = SumoServeEngine("missing-executable", ["--max-context", "16384"], lazy=True)

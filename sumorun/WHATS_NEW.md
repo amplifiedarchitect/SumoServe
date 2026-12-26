@@ -2,6 +2,10 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.6
+
+- **Fixed:** Muse Glimmer and NemoChonk take pictures and long prompts from the first message. Before, a page opened while the model was still loading said pictures were off until you reloaded it.
+
 ## 0.1.5
 
 - **New model: Muse Glimmer 1.5 30B, from Meta.** Chat, code, tools and pictures, all on your own computer. Pick it in the model list.
