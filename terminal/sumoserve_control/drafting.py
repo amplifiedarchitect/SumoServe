@@ -965,9 +965,10 @@ def is_qwen4_sumoserve_tier(model_name: str | None = None, *, args: list[Any] | 
             exe_ref = str(cfg.get("exe") or "").replace("\\", "/").lower()
             if exe_ref.startswith("component:sumoserve-q4-lite/") or exe_ref.rsplit("/", 1)[-1].startswith("sumoserve-q4-lite"):
                 return True
-        build = qwen4_family.build_of_model_name(model_name or (cfg or {}).get("model_name"))
-        if not build and args:
-            build = qwen4_family.build_of_file(_flag_value(args, "--model") or _flag_value(args, "--native"))
+        if isinstance(cfg, dict):
+            build = qwen4_family.build_of_config(cfg, args)
+        else:
+            build = qwen4_family.build_of_model_name(model_name) or (qwen4_family.build_of_file(_flag_value(args, "--model") or _flag_value(args, "--native")) if args else None)
         return bool(build in qwen4_family.BUILDS and qwen4_family.uses_standalone_host(build, be, **({"env": qwen4_family.saved_route_env(cfg, args)} if isinstance(cfg, dict) and qwen4_family.saved_route_env(cfg, args) else {})))
     except Exception:                                    # noqa: BLE001
         return False
@@ -1375,6 +1376,8 @@ FETCH_HINT = "Run sumoserve drafting fetch to get the DFlash2 drafter now."
 DIDNT_START = "DFlash2 didn't start"          # Auto picked DFlash2, the engine ended before it was ready, and the start was repeated once with the MTP (serve/server.py)
 NOT_SERVED = NOT_HERE
 SHORT_OF_VRAM = "the cards were short of memory"   # the engine ended before it was ready for lack of graphics memory: the start was repeated once with no drafter (serve/server.py), never with the MTP
+#: The engine's own words when it left the draft layer out for lack of graphics memory (engine/src/program/generate.cpp)
+ENGINE_LEFT_LAYER_OUT = "this start runs without the draft layer"
 #: Request slots (2 or more requests at once) with the MTP layer loaded but no ``--batch-mtp``: the slots draft nothing and only a single request drafts. This reason is the whole line after
 #: "Drafting: " (``line`` prints it as it is, not inside "MTP (...)"); ``slots_draft_nothing`` says when it is true.
 NONE_IN_SLOTS = "none in parallel slots (one token per request and step); a single request still drafts"
@@ -2469,7 +2472,8 @@ def apply(cfg: dict[str, Any], *, klass: str = "other", data_dir: str | Path | N
         cfg["args"] = user_args.merge(list(flags), _without_flag(args, "--draft"))
         return Decision("dflash2", "dflash2", flags=flags)
     pinned_pack = _flag_value(mine, "--draft-model")     # the person's own drafter file, in either place: the config's keys or --draft-model in user_args
-    name = cfg.get("model_name")
+    from sumoserve_control import qwen4_family
+    name = qwen4_family.config_name(cfg, args)
     named_pack = custom_pack(cfg) or (Path(pinned_pack) if pinned_pack else None)     # a named pack is the person's assertion: the family gate does not apply
     fit = ""
     if not supported_model(name, family, pack=named_pack):
@@ -2686,6 +2690,8 @@ def engine_info(args: list[Any], log_text: str = "", note: str = "") -> dict[str
     asked_dspark = any(items[i] == "--draft" and i + 1 < len(items) and items[i + 1] == "dspark" for i in range(len(items)))
     fell_back = fallback_note(log_text) if asked_dflash2 else ""
     drafter = "mtp" if "--mtp" in items else "off"
+    if drafter == "mtp" and ENGINE_LEFT_LAYER_OUT in str(log_text or ""):
+        drafter, note = "off", SHORT_OF_VRAM
     if asked_dflash2 and not fell_back:
         drafter = "dflash2"
     elif asked_dspark and "Skipping DSpark drafter" not in str(log_text or ""):

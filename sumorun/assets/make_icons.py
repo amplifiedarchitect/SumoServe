@@ -1,6 +1,7 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see ../LICENSE.md).
 """SumoServe's icon set from one picture of the wrestler (transparent PNG, any size):
     sumo-run.ico          the app, the Start menu, the desktop and the installer (16-256 px)
+    sumo-run.icns         the Mac app
     sumo-run-tray.png     the notification-area icon (64 px; Windows scales it to 16-32)
     sumorun-mark.png      the page's header and overlays (256 px)
     sumorun-icon.png      the page's favicon (64 px)
@@ -40,6 +41,7 @@ def main(src: str, out: str) -> None:
     big = sq.resize((256, 256), Image.LANCZOS)
     big.save(out_dir / "sumo-run.ico", sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64),
                                                (128, 128), (256, 256)])
+    sq.resize((1024, 1024), Image.LANCZOS).save(out_dir / "sumo-run.icns")
     big.save(out_dir / "sumorun-mark.png")
     sq.resize((64, 64), Image.LANCZOS).save(out_dir / "sumorun-icon.png")
     square(Image.open(src).convert("RGBA"), pad=0.0).resize((64, 64), Image.LANCZOS).save(out_dir / "sumo-run-tray.png")

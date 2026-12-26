@@ -107,7 +107,7 @@ class Table(unittest.TestCase):
 class Mac(unittest.TestCase):
     """The Metal window stores K/V as int8 only and ignores --kv (Q4-METAL): both sources offer int8 alone on a Mac, whatever the other engines' readiness, and nobody writes or passes the flag there."""
 
-    NOTE = "On a Mac the context memory is int8 (the only format the Mac engine has)."
+    NOTE = "On a Mac the Terminal keeps the context memory as int8."
     GGUF_CFG = {"exe": "component:sumoserve-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-ud-q4_k_xl", "backend": "metal", "port": 8095,
                 "args": ["--native", "C:/m/trunk40.gguf", "--max-context", "65536", "--kv", "k8v4"]}
     SUMOSERVE_CFG = {"exe": "component:sumoserve-q4-lite/sumoserve-q4-lite", "arch": F.ARCH, "model_name": "qwen4-35b-a3b-compact", "backend": "metal", "port": 8095,

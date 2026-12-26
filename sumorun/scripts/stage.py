@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Assemble the installable folder `build/dist/SumoServe/` from what the builds made.
+"""Assemble Windows' installable folder `build/dist/SumoServe/` from what the builds made (macOS and Linux: stage_posix.py,
+which uses this file's parts).
 
     build/runtime/python.exe sumorun/scripts/stage.py       (from the repo root; about 25 s)
     python3 sumorun/scripts/stage.py                        (the same in WSL, several minutes: 2 GB through its D: mount)
@@ -307,8 +308,8 @@ def stage_app(dst: Path) -> None:
     shutil.copy2(app / "sumorun_main.py", dst / "sumorun_main.py")
 
 
-def stage_assets(dst: Path, web: Path) -> None:
-    need = ["sumo-run.ico", "sumo-run-tray.png", "sumorun-mark.png", "sumorun-icon.png"]
+def stage_assets(dst: Path, web: Path, icon: str = "sumo-run.ico") -> None:
+    need = [icon, "sumo-run-tray.png", "sumorun-mark.png", "sumorun-icon.png"]
     dst.mkdir(parents=True, exist_ok=True)
     for n in need:
         p = ASSET_BUILD / n
@@ -322,7 +323,8 @@ def stage_assets(dst: Path, web: Path) -> None:
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|AUTHORS)", re.I)
 
 
-def stage_licenses(dst: Path, runtime: Path) -> int:
+def stage_licenses(dst: Path, python: Path, site: Path) -> int:
+    """Our license, the engine's and its parts', Python's (`python`) and each package's in `site`."""
     dst.mkdir(parents=True, exist_ok=True)
     own = REPO / "LICENSE.md"
     if not own.is_file():
@@ -334,16 +336,8 @@ def stage_licenses(dst: Path, runtime: Path) -> int:
         for f in d.iterdir() if d.is_dir() else []:
             if f.is_file() and LICENSE_FILE.match(f.name):
                 shutil.copy2(f, dst / "notices" / f"engine-{d.name}-{f.name}")
-    nv = _cuda_bin().parents[1] / "LICENSE"                  # NVIDIA's CUDA EULA: cuBLAS is in its Attachment A
-    if not nv.is_file():
-        fail(f"missing {nv} (NVIDIA's CUDA license, shipped with the cuBLAS libraries)")
-    shutil.copy2(nv, dst / "NVIDIA-CUDA-EULA.txt")
-    nv12 = _cuda12_bin().parent / "LICENSE"                  # the CUDA 12.9 EULA, for engine-cuda12's cuBLAS
-    if not nv12.is_file():
-        fail(f"missing {nv12} (NVIDIA's CUDA 12 license, shipped with engine-cuda12's cuBLAS libraries)")
-    shutil.copy2(nv12, dst / "NVIDIA-CUDA12-EULA.txt")
-    shutil.copy2(runtime / "LICENSE.txt", dst / "PYTHON-LICENSE.txt")
-    rows, site = [], runtime / "Lib" / "site-packages"
+    shutil.copy2(python, dst / "PYTHON-LICENSE.txt")
+    rows = []
     for info in sorted(site.glob("*.dist-info")):
         meta = (info / "METADATA").read_text(encoding="utf-8", errors="replace") if (info / "METADATA").is_file() else ""
         get = lambda k: next((ln.split(":", 1)[1].strip() for ln in meta.splitlines() if ln.startswith(k + ":")), "")
@@ -361,10 +355,18 @@ def stage_licenses(dst: Path, runtime: Path) -> int:
     return len(rows)
 
 
+def stage_cuda_licenses(dst: Path, cuda13: Path, cuda12: Path) -> None:
+    """NVIDIA's CUDA EULAs: the cuBLAS beside each engine is in their Attachment A."""
+    for folder, name in ((cuda13, "NVIDIA-CUDA-EULA.txt"), (cuda12, "NVIDIA-CUDA12-EULA.txt")):
+        if not (folder / "LICENSE").is_file():
+            fail(f"missing {folder / 'LICENSE'} (NVIDIA's license, shipped with its cuBLAS libraries)")
+        shutil.copy2(folder / "LICENSE", dst / name)
+
+
 def manifest(root: Path) -> dict:
     files, total = [], 0
     for p in sorted(root.rglob("*")):
-        if p.is_file():
+        if p.is_file() and not p.is_symlink():
             h = hashlib.sha256()
             with p.open("rb") as fh:
                 for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -382,6 +384,15 @@ def git(*args: str) -> str:
     else:
         cmd = ["git", "-C", str(REPO)]
     return subprocess.run([*cmd, *args], capture_output=True, text=True, check=True).stdout
+
+
+def write_manifest(root: Path) -> dict:
+    """build/dist/manifest.json: every file of the staged app and the commit it is from (release_files.py reads it)."""
+    m = manifest(root)
+    m["commit"] = git("rev-parse", "HEAD").strip()
+    m["uncommitted"] = len(git("status", "--porcelain", "--untracked-files=no").splitlines())
+    (root.parent / "manifest.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    return m
 
 
 def installer_models(out: Path) -> int:
@@ -426,12 +437,10 @@ def main() -> None:
     dlls = stage_engine(DIST / "engine")
     dlls12 = stage_engine12(DIST / "engine-cuda12")
     stage_assets(DIST / "assets", DIST / "server" / "serve" / "web")
-    n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime")
+    n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime" / "LICENSE.txt", DIST / "runtime" / "Lib" / "site-packages")
+    stage_cuda_licenses(DIST / "licenses", _cuda_bin().parents[1], _cuda12_bin().parent)
     n_models = installer_models(DIST_ROOT.parent / "installer" / "models.iss")
-    m = manifest(DIST)
-    m["commit"] = git("rev-parse", "HEAD").strip()        # the release's file list names it (release_files.py)
-    m["uncommitted"] = len(git("status", "--porcelain", "--untracked-files=no").splitlines())
-    (DIST_ROOT / "manifest.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    m = write_manifest(DIST)
     print(f"staged {DIST}: {m['files']} files, {m['bytes'] / 2**30:.2f} GiB; server files {n_server}; "
           f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; python packages {n_pkgs}; models in the setup {n_models}")
 

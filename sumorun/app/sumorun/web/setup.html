@@ -40,7 +40,7 @@
 <body>
 <div class="wrap">
   <div class="brand"><img src="web/sumorun-mark.png" alt=""><div><h1 id="title">Setting up SumoServe</h1>
-    <p id="sub">The assistant's model, on your PC. One-time setup.</p></div></div>
+    <p id="sub">The assistant's model, on your computer. One-time setup.</p></div></div>
   <div class="card">
     <ol class="sr-steps" id="steps"></ol>
     <div class="st-progress" id="prog"><div class="st-progress__bar" id="bar" style="width:0%"></div></div>
@@ -95,7 +95,7 @@ async function tick() {
   $("failed").hidden = !failed;
   for (const id of ["steps", "prog", "detail"]) $(id).hidden = !!failed;
   $("title").textContent = failed ? "SumoServe could not start" : "Setting up SumoServe";
-  $("sub").textContent = failed ? "The server stopped repeatedly. See the log below for details." : "The assistant's model, on your PC. One-time setup.";
+  $("sub").textContent = failed ? "The server stopped repeatedly. See the log below for details." : "The assistant's model, on your computer. One-time setup.";
   if (failed) {
     if (failed.at !== shownFail) {
       shownFail = failed.at;
@@ -153,7 +153,7 @@ async function retry(reset) {
   try { await fetch("setup/retry", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({reset})}); } catch (e) {}
   setTimeout(tick, 1500);
 }
-// Browse...: Windows' own Select Folder dialog, opened by SumoServe on this PC (a page cannot read a full folder path)
+// Browse...: the system's own folder window, opened by SumoServe on this computer (a page cannot read a full folder path)
 for (const b of document.querySelectorAll(".browse")) {
   b.onclick = async (ev) => {
     ev.preventDefault();                       // inside a <label>: the click must not land on the text box first

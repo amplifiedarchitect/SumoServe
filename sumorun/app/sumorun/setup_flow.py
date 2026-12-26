@@ -13,10 +13,9 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import components, download, hardware, models, paths, settings, switch, updates
+from . import components, download, hardware, models, paths, settings, switch, system, updates
 
-STEPS = ["Checking this PC", "Model files", "Checking the files", "Preparing the model", "Ready"]
-NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+STEPS = ["Checking this computer", "Model files", "Checking the files", "Preparing the model", "Ready"]
 
 
 class Setup:
@@ -197,7 +196,7 @@ class Setup:
             lf.write(f"\n{time.strftime('%H:%M:%S')} {what}: {' '.join(str(a) for a in args)}\n")
             lf.flush()
             r = subprocess.run([str(py), "-E", "-s", *[str(a) for a in args]], cwd=paths.SERVER_DIR,
-                               stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                               stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **system.CHILD)
         if r.returncode != 0:
             raise RuntimeError(f"{what} failed (exit {r.returncode}); details in {log}")
 
@@ -226,7 +225,7 @@ class Setup:
                 raise
             return                               # the one here goes on; the next check tries again
         if not got and not have:
-            raise RuntimeError(f"The engine for {model['title']} is not on this PC. A SumoServe update brings it.")
+            raise RuntimeError(f"The engine for {model['title']} is not on this computer. A SumoServe update brings it.")
 
 
 def _row(m: dict) -> dict:

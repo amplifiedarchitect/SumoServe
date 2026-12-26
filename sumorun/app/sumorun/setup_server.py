@@ -8,17 +8,18 @@ setup is done the host stops this and starts the server on the same port; the pa
     POST /setup/skip      no model now: SumoServe starts without one
     POST /setup/retry     after the server kept stopping: start it again (the failure page's Try again);
                           {"reset": true} first puts the server's settings back to their defaults
-    POST /setup/pick-folder  {"start": folder, "title": ...}: Windows' Select Folder dialog on this PC (the page's
+    POST /setup/pick-folder  {"start": folder, "title": ...}: the system's folder window on this computer (the page's
                           Browse buttons) -> {"path": folder} or {"path": null} when cancelled; 409 while one is open
     GET  /web/...         the server's own styles, fonts and pictures (read-only)
 """
 import json
 import mimetypes
+import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import SERVICE, __version__, folder_dialog, paths, settings, switch
+from . import SERVICE, __version__, paths, settings, switch, system
 
 HERE = Path(__file__).resolve().parent
 
@@ -100,7 +101,7 @@ def _handler(setup, on_retry=None):
                     return self._json(400, {"error": {"message": "bad JSON"}})
                 title = str(req.get("title") or "Choose a folder")[:120]
                 try:
-                    chosen = folder_dialog.pick(title, str(req.get("start") or ""))
+                    chosen = system.pick_folder(title, str(req.get("start") or ""))
                 except RuntimeError:
                     return self._json(409, {"error": {"message": "A folder dialog is already open."}})
                 except OSError as e:
@@ -120,9 +121,15 @@ def _handler(setup, on_retry=None):
     return H
 
 
-def start(port: int, setup, on_retry=None) -> ThreadingHTTPServer:
-    srv = ThreadingHTTPServer(("127.0.0.1", port), _handler(setup, on_retry))
-    srv.daemon_threads = True
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # http.server's own also asks for the computer's network name, which can take 35 s on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+def start(port: int, setup, on_retry=None) -> Server:
+    srv = Server(("127.0.0.1", port), _handler(setup, on_retry))
     threading.Thread(target=srv.serve_forever, daemon=True, name="sumorun-setup-page").start()
     return srv
 

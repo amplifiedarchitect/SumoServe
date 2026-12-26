@@ -1,12 +1,20 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """The notification-area icon while SumoServe runs. Left click opens the page; right click: Open SumoServe, Restart to
 update (when one is downloaded; the icon then has a dot), Stop SumoServe. Its tooltip says what runs. It never shows a notification, a balloon, a popup or a sound."""
+import sys
 import threading
 
-import pystray
 from PIL import Image, ImageDraw
 
 from . import PRODUCT, paths, updates
+
+if sys.platform == "win32":
+    from pystray import Icon
+elif sys.platform == "darwin":
+    from .system.mac_tray import Icon
+else:
+    from .system.linux_tray import Icon
+from pystray import Menu, MenuItem  # noqa: E402  after linux_tray, which chooses pystray's part
 
 PHASE_WORDS = {
     "setup": "is setting up", "starting": "is starting", "loading": "is loading the model",
@@ -25,12 +33,12 @@ class Tray:
         self.host = host
         img = Image.open(paths.TRAY_PNG) if paths.TRAY_PNG.is_file() else Image.new("RGBA", (64, 64), (91, 155, 255, 255))
         self.plain, self.ready = img, ""
-        menu = pystray.Menu(
-            pystray.MenuItem(f"Open {PRODUCT}", self.open, default=True),
-            pystray.MenuItem("Restart to update", self.update, visible=lambda item: bool(self.ready)),
-            pystray.MenuItem(f"Stop {PRODUCT}", self.stop),
+        menu = Menu(
+            MenuItem(f"Open {PRODUCT}", self.open, default=True),
+            MenuItem("Restart to update", self.update, visible=lambda item: bool(self.ready)),
+            MenuItem(f"Stop {PRODUCT}", self.stop),
         )
-        self.icon = pystray.Icon("sumo-run", img, self.tooltip(), menu)
+        self.icon = Icon("sumo-run", img, self.tooltip(), menu)
         self._last = ""
 
     def tooltip(self) -> str:

@@ -2,6 +2,16 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.4
+
+- **Remove any model, the one in use too.** SumoServe goes on with another model on your computer, or with none until you pick one.
+- **Qwen4 writes faster.** The Draft layer setting now works with every Qwen4 version, and the Monitor page says so when your card has no room for it.
+- **Fixed:** a setting is saved even when another program has the settings file open at that moment.
+
+## 0.1.3
+
+- **SumoServe for Linux.** Unpack the archive and start SumoServe. It works with NVIDIA cards from the GTX 10 series on.
+
 ## 0.1.2
 
 - **Choose any model from the start.** The installer and the first start list every model, not one.

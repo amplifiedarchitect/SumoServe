@@ -913,13 +913,20 @@ class SumoServeEngine:
             tl = self.__dict__.setdefault("_tl", threading.local())
             tl.last = value
 
+    full_start: tuple | None = None     # (spawn, retries) of the start that was given up for lack of graphics memory; unload() goes back to it
+    retries: tuple = (None, None)       # (retry_args, retry_vram_args) of the next start
+    draft_note = ""                     # why this start's drafter is not the one asked for
+    _weights_floor = 0
+
     def __init__(self, exe: str, args: list[str], cwd: str | None = None, log: str | None = None,
                  env: dict | None = None, lazy: bool = False, cpus: list[int] | None = None, _attempt: int = 0,
                  retry_args: list[str] | None = None, retry_vram_args: list[str] | None = None,
-                 inkling: bool = False):
+                 inkling: bool = False, weights_floor_mib: int = 0):
         # #6984: the start retries below re-enter this __init__ with ten positional values, and restart() re-enters it
         # from self.spawn: this engine keeps the shape hint it was built with instead of losing it on the way.
         inkling = bool(inkling) or getattr(self, "_shape_inkling", False)
+        self._weights_floor = weights_floor_mib = weights_floor_mib or self._weights_floor   # qwen4_kind.weights_floor_mib
+        self.retries = (retry_args, retry_vram_args)      # restart() passes them on: a model that loads on its first request has them too
         # retry_args: the arguments to start again with, once, when this start ends before the engine is ready (an Auto start that picked DFlash2: mtp_retry_args)
         # retry_vram_args: the same start with no drafter (nodraft_retry_args), used instead when the engine ended because a card ran out of memory: swapping DFlash2 for
         # the MTP takes MORE memory from a card that is already short, so that direction is never taken then
@@ -1075,8 +1082,7 @@ class SumoServeEngine:
                                      f"(exit code {proc.returncode}); starting it again without a drafter\n")
                 except (OSError, TypeError):
                     pass
-                drafting.remember_note(drafting.SHORT_OF_VRAM)
-                SumoServeEngine.__init__(self, exe, retry_vram_args, cwd, log, env, lazy, cpus, 0, None, None)
+                self._start_without_drafter(retry_vram_args)
                 return
             if not timed_out and not short_reason and retry_args and retry_args != list(args):
                 # Auto picked DFlash2 and the engine ended before it was ready (an engine that does not take one of its flags, a drafter file it cannot read...):
@@ -1107,6 +1113,13 @@ class SumoServeEngine:
                 tail += "\n  (those are the launcher's own lines: the engine itself wrote nothing)"
             raise EngineDied(why + (f" (see {log})" if log else "") + note +
                              start_failure_hint(log, log_start) + tail)
+        if retry_vram_args and retry_vram_args != list(args) and qwen4_kind.layer_crowds_weights(args, self.info, weights_floor_mib):
+            # the layer fits, but next to no weights do beside it: the same model without the layer is several times faster
+            print(f"[sumoserve] {drafting.line('off', drafting.SHORT_OF_VRAM)}: {self.info['expert_cache_mib']} MiB left for the model's weights with "
+                  "the draft layer; starting again without it", flush=True)
+            self.close()
+            self._start_without_drafter(retry_vram_args)
+            return
         self.known_ctx = self.max_context   # survives a failed restart: requests keep their limit and restart it
         # (from PR #41, midhatn) a locally built engine can sit next to another release's BUILD.json: engines that
         # report their own version (INFO engine=, 0.1.8+) win, the manifest stays the fallback for older ones
@@ -1128,7 +1141,8 @@ class SumoServeEngine:
                 if left_out:                            # the engine kept DFlash 2 out to keep the model on the card: say it where the person reads the start (Terminal, app log)
                     print(f"[sumoserve] {left_out}", flush=True)
             else:
-                self.info.update(drafting.engine_info(args, start_log_text(log, log_start), drafting.take_note()))
+                self.draft_note = drafting.take_note() or self.draft_note      # kept: the next load of the same start says it too
+                self.info.update(drafting.engine_info(args, start_log_text(log, log_start), self.draft_note))
         except Exception:                               # noqa: BLE001 - a note must never stop a start
             pass
         self.ended = False                              # READY: alive from here (restart() set it True, #344)
@@ -1320,6 +1334,9 @@ class SumoServeEngine:
                     "programs or choosing a smaller model will not help. Please report it at amplifiedarchitect.com/sumo with the engine log"
                     + (" and the Application error entry of Windows Event Viewer (Windows Logs, Application: the faulting module and offset)."
                        if windows else "."))
+        if rc == -signal.SIGABRT and not ram_in_log:
+            return ("The engine stopped itself (" + engine_exit_words(rc) + "): the engine log says why. If it repeats, please report it at "
+                    "amplifiedarchitect.com/sumo with that log.")
         if windows and not ram_in_log:
             return ("The engine ended and Windows gave no exit status, so the cause is not known. It is not known to be a memory problem: "
                     "Windows slows down when it runs short of memory, it does not end programs. If it repeats, please report it at "
@@ -1381,10 +1398,19 @@ class SumoServeEngine:
         tail = self._crash_tail()
         return EngineDied(f"the engine stopped unexpectedly ({status})" + (f": {tail}" if tail else ""))
 
+    def _start_without_drafter(self, args: list[str]):
+        """This start again without its drafter, for lack of graphics memory.  The full start is kept for the load after the next unload."""
+        self.full_start = (self.spawn, self.retries)
+        exe, _, cwd, log, env, lazy, cpus = self.spawn
+        drafting.remember_note(drafting.SHORT_OF_VRAM)
+        SumoServeEngine.__init__(self, exe, args, cwd, log, env, lazy, cpus, 0, None, None)
+
     def unload(self):
         """Release GPU/RAM between requests, retaining the spawn config for automatic reloading."""
         self.close()
         self.unloaded = True
+        if self.full_start:                              # other programs may have given the card back by the next load
+            (self.spawn, self.retries), self.full_start, self.draft_note = self.full_start, None, ""
 
     RESTART_RETRY_S = 15.0   # between the tries of restart(): a dying engine's VRAM may take a while to come back
 
@@ -1435,7 +1461,7 @@ class SumoServeEngine:
                 # (0)".  __init__ clears `ended` itself once READY (before its pump thread can set it again).
                 self.ended = True
                 try:
-                    self.__init__(*self.spawn)
+                    self.__init__(*self.spawn, *((0, *self.retries) if any(self.retries) else ()))
                     break
                 except RuntimeError:
                     try:
@@ -4101,13 +4127,15 @@ def nodraft_retry_args(cfg: dict, exe: str | None, extra: list[str] | None = Non
     was not Auto (the person named a drafter: that start fails with the engine's reason), when the first start has no drafter anyway, or when nothing differs."""
     if hy4_kind.is_hy4(cfg) or inkling_kind.is_inkling(cfg) or ling32_kind.is_ling32(cfg) or nemochonk_kind.is_nemochonk(cfg):
         return None
-    if drafting.normalize(cfg.get("drafting")) != "auto" or "args" not in cfg or drafting.q4_lite_draft_mode(cfg) == "dflash2":
+    # Qwen4-35B-A3B says Auto in its own key: "drafting" is "off" in every one of its configs (qwen4_kind.mtp_auto_asked)
+    qwen4_auto = qwen4_kind.is_qwen4(cfg) and qwen4_kind.mtp_auto_asked(cfg)
+    if (drafting.normalize(cfg.get("drafting")) != "auto" and not qwen4_auto) or "args" not in cfg or drafting.q4_lite_draft_mode(cfg) == "dflash2":
         return None
     try:
         first = engine_args(cfg, exe, announce=False)
         if "--draft" not in first and "--mtp" not in first:
             return None
-        alt = engine_args({**cfg, "drafting": "off"}, exe, announce=False) + list(extra or [])
+        alt = engine_args({**cfg, "drafting": "off", **({"mtp": False} if qwen4_auto else {})}, exe, announce=False) + list(extra or [])
     except Exception:                                  # noqa: BLE001 - a retry that cannot be worked out is no retry
         return None
     return alt if alt != first + list(extra or []) else None
@@ -4161,7 +4189,8 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
         drafting.remember_note(decision.note)
         if decision.note:
             print(f"[sumoserve] {drafting.line(decision.drafter, decision.note)}", flush=True)
-            hint = drafting.fetch_hint(decision, model_name=cfg.get("model_name"), backend=backend, archs=archs, data_dir=drafting.data_dir_of(args), args=args,
+            from sumoserve_control import qwen4_family
+            hint = drafting.fetch_hint(decision, model_name=qwen4_family.config_name(cfg, args), backend=backend, archs=archs, data_dir=drafting.data_dir_of(args), args=args,
                                        vram_mib=drafting_vram_mib(cfg, backend, archs))
             if hint:
                 print(f"[sumoserve] {hint}", flush=True)
@@ -9670,7 +9699,7 @@ def start_engine_or_fallback(cfg: dict, exe: str, effort_end: list[str] | None, 
     try:
         return SumoServeEngine(exe, engine_args(cfg, exe) + extra, cwd=cfg.get("cwd"), log=cfg.get("log"), env=env, lazy=lazy,
                             retry_args=mtp_retry_args(cfg, exe, extra or None), retry_vram_args=nodraft_retry_args(cfg, exe, extra or None),
-                            inkling=inkling_kind.is_inkling(cfg))
+                            inkling=inkling_kind.is_inkling(cfg), weights_floor_mib=qwen4_kind.weights_floor_mib(cfg))
     except Exception as e:
         if not isinstance(fb, dict) or not fb.get("exe"):
             raise

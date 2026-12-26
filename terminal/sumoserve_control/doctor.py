@@ -171,9 +171,9 @@ def _engine_integrity_failure(raw: str, cfg: dict) -> tuple[Path | None, str | N
 def _drafter_is_dflash2(cfg: dict) -> bool:
     """Does this run config's drafting choice mean DFlash2 on this computer (Auto included)? Never raises."""
     try:
-        from sumoserve_control import drafting
+        from sumoserve_control import drafting, qwen4_family
         backend, archs = drafting.hardware_for(cfg.get("backend"))   # #5109: the config's card family on a mixed NVIDIA + AMD computer
-        return cfg.get("mtp") is not False and drafting.choice_of(cfg.get("drafting"), model_name=cfg.get("model_name"), backend=backend, archs=archs,
+        return cfg.get("mtp") is not False and drafting.choice_of(cfg.get("drafting"), model_name=qwen4_family.config_name(cfg), backend=backend, archs=archs,
                                                                   pack=drafting.custom_pack(cfg)) == "dflash2"
     except Exception:                                    # noqa: BLE001 - unknown means the MTP, which stays required
         return False

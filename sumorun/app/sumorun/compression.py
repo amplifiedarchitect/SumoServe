@@ -9,7 +9,9 @@ UD-IQ4_XS on an RTX 3090 Ti 24 GB with 64 GB RAM, all four formats on one build 
 context with 32,768 tokens of it on the card): "Phase 1 results" (cache size, drift from full precision, prompt
 reading speed, writing speed at 1M) and "Facts test results" (12 questions over a 1M-token document; 84 answers per
 setting across 32K, 130K, 260K and 1M). Change a number only with a new measurement, and update MEASURED.
+A Mac's engine has None and Max.
 """
+import sys
 
 MEASURED = "2026-12-15, Qwen4-35B-A3B on an RTX 3090 Ti"
 ONE_M = 1_048_576
@@ -46,13 +48,15 @@ LEVELS = [
     },
     {
         "id": "max", "label": "Max", "kv": "turbo4",
-        "summary": "The least context memory (TurboQuant, NVIDIA cards).",
+        "summary": "The least context memory (TurboQuant).",
         "kv_gib_1m": 5.16, "same_top_token": 95.64, "kl_mean": 0.0121,
         "read_tps_512k": 2334, "write_tps_1m": 108,
         "facts_1m": "9 of 12", "facts_total": "81 of 84",
         "note": "Reads long prompts about 36% slower; produced the test's only fabricated answer (at 1M).",
     },
 ]
+if sys.platform == "darwin":
+    LEVELS = [lv for lv in LEVELS if lv["kv"] in ("int8", "turbo4")]
 BY_ID = {lv["id"]: lv for lv in LEVELS}
 DEFAULT = "none"
 

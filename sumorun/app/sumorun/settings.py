@@ -9,11 +9,11 @@ the rest apply at once.
 """
 import json
 import os
+import sys
 import shlex
-import tempfile
 from pathlib import Path
 
-from . import DEFAULT_PORT, compression, paths
+from . import DEFAULT_PORT, compression, paths, system
 
 K = 1024
 CONTEXT_CHOICES = [(32 * K, "32K"), (64 * K, "64K"), (128 * K, "128K"), (256 * K, "256K"), (512 * K, "512K"),
@@ -22,14 +22,14 @@ CONTEXT_CHOICES = [(32 * K, "32K"), (64 * K, "64K"), (128 * K, "128K"), (256 * K
 GROUPS = [
     ("model", "Model", "Context, input and response behavior."),
     ("answers", "Answer defaults", "Used when an app sends no value of its own."),
-    ("memory", "Memory and graphics card", "How SumoServe shares your PC's memory."),
+    ("memory", "Memory and graphics card", "How SumoServe shares your computer's memory."),
     ("server", "Server", "Who can connect, and how many requests it takes."),
     ("app", "App", "How SumoServe starts and runs in the background."),
     ("extra", "Expert", "Arguments passed straight to the engine or the server."),
 ]
 
 # key, group, label, kind, default, help, extra
-#   kind: choice | int | number | bool | text | secret
+#   kind: choice | int | number | bool | text | secret; card: only where the graphics card has its own memory
 SCHEMA = [
     # ---------------------------------------------------------------- Model
     dict(key="context_length", group="model", label="Context length", kind="choice", default=256 * K,
@@ -70,26 +70,26 @@ SCHEMA = [
          help="When an app asks for a longer answer than the context has room for, shorten the limit instead of "
               "refusing the request."),
     # ---------------------------------------------------------------- Memory and graphics card
-    dict(key="kv_resident", group="memory", label="Context on the graphics card (tokens)", kind="int",
+    dict(key="kv_resident", group="memory", card=True, label="Context on the graphics card (tokens)", kind="int",
          default=32768, min=20480, restart=True,
          help="How much of the context stays in graphics memory; the rest streams from RAM. More is faster on "
               "long chats and takes more graphics memory. At least 20,480."),
-    dict(key="expert_cache", group="memory", label="Experts on the graphics card", kind="text", default="auto",
+    dict(key="expert_cache", group="memory", card=True, label="Experts on the graphics card", kind="text", default="auto",
          restart=True, placeholder="auto",
          help="The model is made of many small 'experts'. SumoServe keeps the most used ones in graphics memory and "
               "reads the others from RAM. auto = as many as fit; or a number."),
-    dict(key="vram_reserve_mib", group="memory", label="Graphics memory kept free (MiB)", kind="int", default=512,
+    dict(key="vram_reserve_mib", group="memory", card=True, label="Graphics memory kept free (MiB)", kind="int", default=512,
          min=0, restart=True,
-         help="Graphics memory SumoServe leaves for Windows and your other programs."),
-    dict(key="ram_keep_gib", group="memory", label="RAM kept free (GiB)", kind="number", default=8, min=0,
+         help=f"Graphics memory SumoServe leaves for {system.NAME} and your other programs."),
+    dict(key="ram_keep_gib", group="memory", card=True, label="RAM kept free (GiB)", kind="number", default=8, min=0,
          restart=True,
-         help="RAM SumoServe leaves free for Windows and your programs. It fills the rest with experts so answers "
+         help=f"RAM SumoServe leaves free for {system.NAME} and your programs. It fills the rest with experts so answers "
               "come faster. 0 = no reserve."),
-    dict(key="prefill", group="memory", label="Prompt reading chunk (tokens)", kind="choice", default=4096,
+    dict(key="prefill", group="memory", card=True, label="Prompt reading chunk (tokens)", kind="choice", default=4096,
          choices=[(1024, "1,024"), (2048, "2,048"), (4096, "4,096"), (8192, "8,192")], restart=True,
          help="How many tokens of a prompt are read in one step. Larger reads long prompts faster and takes more "
               "graphics memory."),
-    dict(key="gpu", group="memory", label="Graphics card", kind="text", default="", restart=True,
+    dict(key="gpu", group="memory", card=True, label="Graphics card", kind="text", default="", restart=True,
          placeholder="automatic",
          help="Which NVIDIA card to use, by its number (0, 1, ...), or several for a split (0,1). Empty = automatic."),
     dict(key="idle_unload_min", group="memory", label="Unload the model when idle (minutes)", kind="int",
@@ -102,9 +102,9 @@ SCHEMA = [
          help=f"The port the page and the API use (http://127.0.0.1:PORT). Apps that talk to SumoServe need the same "
               f"port. Default {DEFAULT_PORT}."),
     dict(key="network", group="server", label="Who can connect", kind="choice", default="local",
-         choices=[("local", "This PC only"), ("lan", "Devices on my network")], restart=True,
-         help="This PC only is recommended. Devices on my network lets your phone or another PC use SumoServe: "
-              "set an API key first, and Windows may ask to allow it through the firewall."),
+         choices=[("local", "This computer only"), ("lan", "Devices on my network")], restart=True,
+         help="This computer only is recommended. Devices on my network lets your phone or another computer use SumoServe: "
+              f"set an API key first, and {system.NAME} may ask to allow it through the firewall."),
     dict(key="api_key", group="server", label="API key", kind="secret", default="", restart=True,
          placeholder="none",
          help="When set, apps must send this key (Authorization: Bearer ...). Several keys: separate them with commas. "
@@ -129,14 +129,14 @@ SCHEMA = [
     # ---------------------------------------------------------------- App
     dict(key="open_page_on_start", group="app", label="Open this page when SumoServe starts", kind="bool",
          default=True, restart=False,
-         help="When you open SumoServe from the Start menu or the desktop, this page opens in your browser."),
+         help="When you open SumoServe, this page opens in your browser."),
     dict(key="load_on_start", group="app", label="Load the model when SumoServe starts", kind="bool", default=True,
          restart=False,
          help="Loads the model right away so the first answer is quick. Off: the first message loads it."),
-    dict(key="start_with_windows", group="app", label="Start with Windows", kind="bool", default=False,
+    dict(key="start_with_windows", group="app", label=f"Start with {system.NAME}", kind="bool", default=False,
          restart=False,
-         help="Starts SumoServe in the background when you sign in to Windows (no window opens; the icon appears in "
-              "the notification area)."),
+         help="Starts SumoServe in the background when you sign in (no window opens; the icon appears in "
+              f"{system.TRAY})."),
     dict(key="check_updates", group="app", label="Check for updates", kind="bool", default=True, restart=False,
          help="SumoServe asks amplifiedarchitect.com for a new version, new models and newer engines when it starts and about "
               "once an hour. The request holds its version number and nothing about you. A new version downloads when you "
@@ -152,6 +152,8 @@ SCHEMA = [
          restart=True, placeholder="none",
          help="Passed to the server after SumoServe's own, e.g. --min-free-vram-mib 4000."),
 ]
+if sys.platform == "darwin":                 # an Apple chip has one memory, and the engine shares it out by itself
+    SCHEMA = [s for s in SCHEMA if not s.get("card")]
 BY_KEY = {s["key"]: s for s in SCHEMA}
 
 
@@ -161,7 +163,7 @@ def defaults() -> dict:
 
 def _read() -> dict:
     try:
-        d = json.loads(paths.SETTINGS.read_text(encoding="utf-8"))
+        d = json.loads(paths.steady(lambda: paths.SETTINGS.read_text(encoding="utf-8")))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -169,10 +171,7 @@ def _read() -> dict:
 
 def _write(d: dict) -> None:
     paths.ensure_data_dirs()
-    fd, tmp = tempfile.mkstemp(dir=paths.SETTINGS.parent, prefix="settings.", suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(d, f, indent=1)
-    os.replace(tmp, paths.SETTINGS)
+    paths.put(paths.SETTINGS, json.dumps(d, indent=1))
 
 
 def load() -> dict:
@@ -288,7 +287,7 @@ def public_schema() -> list[dict]:
     """The schema for the page: choices as lists, the secret's value never sent."""
     out = []
     for s in SCHEMA:
-        x = {k: v for k, v in s.items()}
+        x = {k: v for k, v in s.items() if k != "card"}
         if "choices" in x:
             x["choices"] = [[v, t] for v, t in x["choices"]]
         out.append(x)

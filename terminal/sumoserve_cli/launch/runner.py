@@ -328,7 +328,7 @@ def apply_choices(cfg: dict, s: S.LaunchSettings) -> dict:
     if s.family in ("ling-3.2-air", "qwen4-35b-a3b") or str(cfg.get("arch") or "").lower() in ("ling32", "qwen4exp_q4_lite"):     # Ling-3.2-Air and Qwen4-35B-A3B: `--ctx`, and the Vision shard (`--vision FILE`, the encoder's `--vision-device`)
         if str(cfg.get("arch") or "").lower() == "qwen4exp_q4_lite" or s.family == "qwen4-35b-a3b":        # Qwen4: the .sumoserve builds take --max-ctx and no --kv, the GGUF build --max-context and --kv (qwen4_family.KV_CHOICES)
             from sumoserve_control import qwen4_family as _q4
-            q4b = _q4.build_of_model_name(cfg.get("model_name")) or _q4.build_of_file(_q4.model_arg(args))
+            q4b = _q4.build_of_config(cfg, args)
             if s.context:
                 from sumoserve_control import qwen4_fit as _q4f
                 put("--max-context" if _q4.is_gguf_build(q4b) else "--max-ctx", str(_q4f.clamp_context(q4b, s.context)))      # one maximum per source: 512K for the .sumoserve builds, 1M for the GGUF builds
@@ -962,7 +962,7 @@ def derive_config(base: dict, s: S.LaunchSettings, *, bool_flags: frozenset[str]
         if effort:
             cfg.update(qwen4_family.effort_keys(effort))                  # the level, the plain switch beside it and the word that says the switch is this launch's own (serve/qwen4_kind.py _config_level)
         cfg.pop("mtp", None)
-        q4_build = qwen4_family.build_of_model_name(cfg.get("model_name")) or qwen4_family.build_of_file(qwen4_family.model_arg(cfg.get("args")))
+        q4_build = qwen4_family.build_of_config(cfg)
         asked_mtp = s.mtp or {"off": "off", "mtp": "on"}.get(str(s.drafting or ""))       # `--drafting off|mtp` (the Docker image's DRAFTING, the launcher's drafter choice) is the same question for Qwen4: its drafter IS the MTP layer, so off clears the key and the mode word too (it used to leave the stale sidecar key to start `--mtp ... --spec 3`)
         mtp_word = asked_mtp if qwen4_family.mtp_ready(qwen4_family.build_of_config(cfg), cfg.get("backend")) else "off"       # a .sumoserve build on the standalone host: the engine takes no MTP yet, so no key (SUMOSERVE_BUILD_FLAG_READY); on a Mac it does
         if mtp_word == "off":

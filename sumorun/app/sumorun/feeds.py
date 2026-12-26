@@ -1,6 +1,6 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """The signed feeds on amplifiedarchitect.com: the newest SumoServe (appcast.xml), the models (models.json) and the
-components (components.json), each with a detached Ed25519 signature (<name>.sig) over its exact bytes.
+components (components.json), the first and the last one per system, each with a detached Ed25519 signature (<name>.sig) over its exact bytes.
 
 refresh() reads the small .sig first: the same as the kept one = nothing changed, and nothing more is read. A new feed
 is used only when its signature is right, it matches its schema exactly and its serial is not older than the newest one
@@ -8,12 +8,20 @@ read; otherwise the last good copy stays. A feed is data: it never carries code,
 """
 import json
 import os
+import sys
 import xml.etree.ElementTree as ET
 
 from . import download, paths, signing
 
 BASE = "https://amplifiedarchitect.com/sumo/serve/update/"
-NAMES = {"app": "appcast.xml", "models": "models.json", "components": "components.json"}
+_OF = {"windows": "", "mac": "-mac", "linux": "-linux"}
+
+
+def names(system: str) -> dict:
+    return {"app": f"appcast{_OF[system]}.xml", "models": "models.json", "components": f"components{_OF[system]}.json"}
+
+
+NAMES = names({"darwin": "mac", "linux": "linux"}.get(sys.platform, "windows"))
 MAX_FEED, MAX_SIG = 512 * 1024, 256
 TIMEOUT = 20.0
 SPARKLE, SUMO = "{http://www.andymatuschak.org/xml-namespaces/sparkle}", "{urn:sumo:update}"
@@ -22,6 +30,7 @@ _VERSION = r"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\Z"
 _PART = r"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\Z"      # a component: its SumoServe's version and a number
 _ID = r"^[a-z0-9][a-z0-9._-]{0,80}\Z"
 _FILE = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\Z"
+_KINDS = "cuda13|cuda12|metal"                                          # the engine builds (hardware.engine_for)
 _WORDS = r"^[^\x00-\x1f\x7f]*\Z"
 
 
@@ -53,7 +62,7 @@ SCHEMAS = {
     "app": _obj({
         "serial": _SERIAL, "version": _match(_VERSION), "notes": _text(500),
         "setup": _obj({"name": _match(_FILE), "signature": _text(100), **_DOWNLOAD}),
-        "engines": _list(_obj({"kind": {"enum": ["cuda13", "cuda12"]}, "name": _match(_FILE), **_DOWNLOAD}), 2)}),
+        "engines": _list(_obj({"kind": _match(rf"^({_KINDS})\Z"), "name": _match(_FILE), **_DOWNLOAD}), 2)}),
     "models": _obj({
         "serial": _SERIAL,
         "models": _list(_obj({
@@ -70,7 +79,7 @@ SCHEMAS = {
     "components": _obj({
         "serial": _SERIAL,
         "components": _list(_obj({
-            "id": _match(r"^(server|engine-[a-z0-9][a-z0-9._-]{0,60}-cuda1[23])\Z"), "version": _match(_PART),
+            "id": _match(rf"^(server|engine-[a-z0-9][a-z0-9._-]{{0,60}}-({_KINDS}))\Z"), "version": _match(_PART),
             "api": {"type": "integer", "minimum": 1, "maximum": 1000}, "name": _match(_FILE), **_DOWNLOAD,
         }), 50)}),
 }
@@ -144,10 +153,7 @@ def _dir():
 
 
 def write(p, data: bytes) -> None:
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, p)
+    paths.put(p, data)
 
 
 def _serials() -> dict:

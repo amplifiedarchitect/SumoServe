@@ -3,7 +3,7 @@
 run them). Writes build/installer/SumoServe-<version>-files.md, the text of the release notes:
 
     what is new in this version (its section of sumorun/WHATS_NEW.md)
-    the setup and each engine archive: size and SHA-256
+    the setup, each engine archive, the .dmg for the Mac and the archive for Linux: size and SHA-256
     every file inside each archive: size, SHA-256, and where it comes from
         NVIDIA's libraries: the version and NVIDIA's own download of it; the CUDA 12 ones are compared byte for byte
         with NVIDIA's archives, the CUDA 13 ones with the CUDA toolkit they were copied from
@@ -31,7 +31,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stage  # noqa: E402  (where each engine program is built: the same paths stage.py copies from)
-OUT = REPO / "build" / "installer"
+from release_systems import INSTALLER as OUT, packages  # noqa: E402
 CUDA12_DL = Path(os.environ.get("SUMORUN_CUDA12_DL") or REPO.parent / "sumo-serve-tools/cuda12-dl")
 CUDA13_BIN = Path(os.environ.get("SUMORUN_CUDA_BIN") or REPO.parent / "sumo-serve-tools/cuda13/bin/x64")
 NV_REDIST = "https://developer.download.nvidia.com/compute/cuda/redist/"
@@ -46,6 +46,15 @@ WHAT = {
 }
 ARCHIVE_FOR = {"cuda13": "NVIDIA cards from the RTX 20 and GTX 16 series on (CUDA 13)",
                "cuda12": "older NVIDIA cards: GTX 10 series and Volta (CUDA 12)"}
+
+
+INSTALL = {
+    "windows": "**Windows:** run `{}`. It installs SumoServe and downloads the one engine archive your graphics card needs; it checks "
+               "that archive's SHA-256 (written into the setup) and stops if it does not match.",
+    "mac": "**Mac with Apple silicon (macOS 15 or newer):** open `{}` and drag SumoServe to Applications. It is signed by Efficiency "
+           "Solutions LLC and checked by Apple.",
+    "linux": "**Linux (x64, glibc 2.35 or newer):** unpack `{}` where SumoServe should live and run `SumoServe/SumoServe`.",
+}
 
 
 def hash_stream(stream) -> tuple[str, int]:
@@ -184,6 +193,11 @@ def main() -> None:
     if not args.commit and staged.get("uncommitted"):
         sys.exit(f"the app was staged with {staged['uncommitted']} uncommitted changes: commit, stage again, or give --commit")
     commit = git("rev-parse", "--short=9", commit) or sys.exit(f"no commit {commit} in this repository")
+    downloads = packages(version)
+    for system, p in downloads.items():
+        made = p.with_name(p.name + ".json")             # what the build staged, beside its package
+        if system != "windows" and git("rev-parse", "--short=9", json.loads(made.read_text())["commit"]) != commit:
+            sys.exit(f"{p.name} was made from another commit than the setup ({commit})")
     eng = git("log", "-1", "--format=%h (%ad)", "--date=short", "--", "engine")
     shown = commit
     if args.public:
@@ -191,14 +205,14 @@ def main() -> None:
             sys.exit("--public takes the full 40-character commit")
         shown = eng = args.public[:9]
     lines = [f"# What's new in SumoServe {version}", "", whats_new(version), "", "# What is in this release", "",
-             "**To install, download only `" + setup.name + "` and run it.** It installs SumoServe and downloads the "
-             "one engine archive your graphics card needs; it checks that archive's SHA-256 (written into the setup) "
-             "and stops if it does not match. Models are downloaded later, from Hugging Face, each file checked "
-             "against its SHA-256.", "",
+             "To install, download only the file for your computer:", "",
+             *(f"- {INSTALL[system].format(p.name)}" for system, p in downloads.items()), "",
+             "Models are downloaded later, from Hugging Face, each file checked against its SHA-256.", "",
              f"Made from commit `{shown}` of this repository. The source of everything below is in it, except NVIDIA's "
              "libraries, which are NVIDIA's own files, unchanged.", "",
              "## Release files", "", "| File | Size | SHA-256 | Description |", "|---|---|---|---|",
-             f"| `{setup.name}` | {gb(setup.stat().st_size)} | `{sha256_file(setup)}` | the setup |"]
+             *(f"| `{p.name}` | {gb(p.stat().st_size)} | `{sha256_file(p)}` | SumoServe for {system.capitalize()} |"
+               for system, p in downloads.items())]
     archives = []
     for key in sorted(names, reverse=True):
         a = OUT / names[key]

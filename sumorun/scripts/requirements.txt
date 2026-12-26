@@ -1,0 +1,30 @@
+# The Python packages of SumoServe's runtime, the same on every system: all of them, installed without looking for more.
+attrs==26.1.0
+certifi==2026.10.19
+charset-normalizer==3.5.1
+colorama==0.4.6; sys_platform == "win32"
+idna==3.20
+jeepney==0.9.0; sys_platform == "linux"
+jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+markupsafe==3.0.3
+numpy==2.5.3
+pillow==13.0.0
+psutil==7.2.2
+pyobjc-core==13.1; sys_platform == "darwin"
+pyobjc-framework-cocoa==13.1; sys_platform == "darwin"
+pyobjc-framework-quartz==13.1; sys_platform == "darwin"
+pyobjc-framework-servicemanagement==13.1; sys_platform == "darwin"
+pystray==0.19.5
+pyyaml==6.0.3
+referencing==0.37.0
+regex==2026.9.10
+requests==2.34.2
+rpds-py==2026.9.1
+six==1.17.0
+tqdm==4.70.1
+truststore==0.10.5
+typing-extensions==4.16.0
+urllib3==2.8.0
+zstandard==0.25.0

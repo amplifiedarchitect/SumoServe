@@ -8,7 +8,8 @@ the SumoServe app (the host) asks for from the tray. Active only when the host s
     POST /sumorun/settings   {"set": {key: value}}: checked and saved (all or none); returns {changed, restart}
     POST /sumorun/restart    the server exits with RESTART_CODE; the host starts it again with the saved settings
     POST /sumorun/stop       the host only (X-SumoServe-Host: its token): a clean stop
-    POST /sumorun/models/remove {"id"}: the model's files and prepared folder leave this PC (switch.remove).
+    POST /sumorun/models/remove {"id"}: the model's files and prepared folder leave this PC (switch.remove); for the
+                             model in use the server starts again with another one, or with none
     POST /sumorun/models/download {"id"} | /sumorun/models/cancel, GET /sumorun/download: a model downloads in the
                              background while the server runs (sumorun.fetcher), with its progress and Cancel
     GET  /sumorun/updates    the top bar's strip: a newer SumoServe, a new model (sumorun.updates)
@@ -24,7 +25,7 @@ import time
 from pathlib import Path
 
 RESTART_CODE = 75
-_exit = {"code": None}
+_exit = {"code": None, "asked": False}
 ACTIVE = os.environ.get("SUMORUN_HOST") == "1"
 if ACTIVE and os.environ.get("SUMORUN_APP_DIR"):
     sys.path.insert(0, str(Path(os.environ["SUMORUN_APP_DIR"]) / "app"))
@@ -36,6 +37,8 @@ def exit_code(rc: int) -> int:
 
 
 def _end(code: int, delay: float = 0.4):
+    _exit["asked"] = True
+
     def go():
         time.sleep(delay)                      # the answer reaches the page first
         _exit["code"] = code
@@ -104,12 +107,12 @@ def _page() -> str:
 
 
 def state() -> dict:
-    from sumorun import __version__, PRODUCT, autostart, components, compression, fetcher, models, paths, settings, switch, updates
+    from sumorun import __version__, PRODUCT, components, compression, fetcher, models, paths, settings, switch, system, updates
     st = settings.load()
     vals = st["values"]
-    autostart_state = autostart.state()                   # read from Windows every time
-    if paths.TEST:                                        # a test copy writes a key Windows never reads (paths.TEST)
-        autostart_state = {"on": False, "reason": "this copy runs on a test data folder, so Windows never starts it"}
+    autostart_state = system.autostart.state()            # read from the system every time
+    if paths.TEST:                                        # a test copy never starts at sign-in (paths.TEST)
+        autostart_state = {"on": False, "reason": f"this copy runs on a test data folder, so {system.NAME} never starts it"}
     vals["start_with_windows"] = autostart_state["on"]
     run = _running(settings)
     pending = sorted(k for k, s in settings.BY_KEY.items()
@@ -117,7 +120,7 @@ def state() -> dict:
     setup = st["setup"]
     model = models.CATALOG.get(switch.current(setup), {})
     return {
-        "product": PRODUCT, "version": __version__, "page": _page(),
+        "product": PRODUCT, "system": system.NAME, "version": __version__, "page": _page(),
         "start_with_windows": autostart_state,
         "groups": [{"id": g, "label": l, "help": h} for g, l, h in settings.GROUPS],
         "schema": settings.public_schema(),
@@ -132,6 +135,7 @@ def state() -> dict:
         "model": {"title": model.get("title"), "quant": model.get("quant"), "license": model.get("license"),
                   "files": setup.get("files") or {}, "prepared": setup.get("prepared") or {}},
         "no_model": _no_model(),
+        "next_model": _next_model(models, switch, setup),
         "folders": {"download": str(switch.own_folders(setup)[0]), "mine": [str(d) for d in switch.their_folders(setup)]},
         "models": _models(models, setup),
         "models_later": [{"title": m["title"], "build_title": m["build_title"], "hf": models.hf_page(m)}
@@ -139,6 +143,12 @@ def state() -> dict:
         "download": fetcher.state(),
         "updates": updates.view(),
     }
+
+
+def _next_model(models, switch, setup: dict) -> str | None:
+    """The model that takes over when the one in use is removed, as the Remove question names it."""
+    m = models.CATALOG.get(switch.next_model(setup) or "")
+    return f"{m['title']} {m['build_title']}" if m else None
 
 
 def _no_model() -> bool:
@@ -327,13 +337,13 @@ def handle_post(h, path: str) -> bool:
         h._json(202 if path.endswith("/download") else 200, {"download": got})
         return True
     if path == "/sumorun/pick-folder":
-        from sumorun import folder_dialog
-        if h.client_address[0] not in ("127.0.0.1", "::1"):      # the window opens on the PC SumoServe runs on
-            h._json(400, {"error": {"type": "invalid_request_error", "message": "Browse works on the PC SumoServe runs on."}})
+        from sumorun import system
+        if h.client_address[0] not in ("127.0.0.1", "::1"):      # the window opens where SumoServe runs
+            h._json(400, {"error": {"type": "invalid_request_error", "message": "Browse works on the computer SumoServe runs on."}})
             return True
         try:
             req = json.loads(body or b"{}")
-            got = folder_dialog.pick(str(req.get("title") or "Choose a folder")[:120], str(req.get("start") or ""))
+            got = system.pick_folder(str(req.get("title") or "Choose a folder")[:120], str(req.get("start") or ""))
         except RuntimeError:
             h._json(409, {"error": {"type": "invalid_request_error", "message": "A folder window is already open."}})
         except (ValueError, OSError) as e:
@@ -344,6 +354,9 @@ def handle_post(h, path: str) -> bool:
     if path in ("/sumorun/models/use", "/sumorun/models/verify", "/sumorun/restart", "/sumorun/models/remove",
                 "/sumorun/models/folder", "/sumorun/models/connect"):
         from sumorun import fetcher
+        if _exit["asked"]:                     # this server is ending: the next one answers with the new state
+            h._json(409, {"error": {"type": "invalid_request_error", "message": "SumoServe is starting again. Try again in a moment."}})
+            return True
         if fetcher.running():                  # a restart would end the download
             h._json(409, {"error": {"type": "invalid_request_error", "message":
                                     f"{fetcher.state().get('title')} is downloading. Cancel it or wait for it to finish."}})
@@ -377,7 +390,11 @@ def handle_post(h, path: str) -> bool:
         except (ValueError, OSError) as e:
             h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             return True
-        h._json(200, {"removed": got})
+        h._json(202 if got.get("restarting") else 200, {"removed": got})
+        if got.get("restarting"):
+            print("[sumo-run] the model in use is removed: the server stops; the app deletes its files and starts it again",
+                  flush=True)
+            _end(RESTART_CODE)
         return True
     if path in ("/sumorun/models/use", "/sumorun/models/verify"):
         from sumorun import switch
@@ -400,7 +417,7 @@ def handle_post(h, path: str) -> bool:
         _end(RESTART_CODE)
         return True
     if path == "/sumorun/settings":
-        from sumorun import autostart, settings, updates
+        from sumorun import settings, system, updates
         try:
             req = json.loads(body or b"{}")
             changes = dict(req.get("set") or {})
@@ -408,7 +425,7 @@ def handle_post(h, path: str) -> bool:
                 changes.pop("api_key")
             res = settings.save(changes)
             if "start_with_windows" in changes:
-                autostart.apply(bool(settings.load()["values"]["start_with_windows"]))
+                system.autostart.apply(bool(settings.load()["values"]["start_with_windows"]))
             if "check_updates" in changes:
                 updates.poke()
         except ValueError as e:

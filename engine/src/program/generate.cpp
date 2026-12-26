@@ -5644,6 +5644,12 @@ int main(int argc, char** argv) {
     }
     sumoserve::core::qsa_set_kv_int8(o.kv == "int8");
 #endif
+#if defined(SUMOSERVE_GPU_METAL)
+    if (o.kv == "q4_0" || o.kv == "k8v4" || o.kv == "k8t4") {
+        std::fprintf(stderr, "sumoserve generate: on a Mac --kv is int8 (fp16 is stored as int8 too) or turbo4\n");
+        return 2;
+    }
+#endif
     sumoserve::core::qsa_set_kv_q4(o.kv == "q4_0");   // PR #21: 4-bit codes after a Hadamard rotation (kv_q4.hpp)
     sumoserve::core::qsa_set_kv_turbo4(o.kv == "turbo4" || o.kv == "k8t4");
     // SUMOSERVE_KV_ROT=1: INT8 K/V through the Hadamard rotation --kv q4_0 already uses. Opt-in: first-token KL to

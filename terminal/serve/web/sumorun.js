@@ -132,7 +132,7 @@ const SumoServe = (() => {
 
   function heroState(live) {
     if (restarting) return ["loading", "Restarting", ""];
-    if (offline) return ["down", "Not running", "Open SumoServe from the Start menu to start it"];
+    if (offline) return ["down", "Not running", "Open SumoServe to start it"];
     if (!live || !live.state) return ["idle", "Connecting…", ""];
     if (noModel()) return ["idle", "No model connected", "Download and connect one in settings"];
     if (live.state === "unloaded") return ["idle", "Ready · model unloaded", "The next message loads it (about a minute)"];
@@ -227,6 +227,10 @@ const SumoServe = (() => {
     // since start, this PC
     const since = totals.since ? Math.max(0, Date.now() / 1000 - totals.since) : null;
     $("sr-since").textContent = since == null ? "" : since < 3600 ? `${fmt(since / 60)} min` : `${fmt(since / 3600, 1)} h`;
+    // the setting is on and the model started without the layer: say so, with the server's reason
+    const noDraft = loaded && run.mtp && eng.drafting === "off" ? String(eng.drafting_note || "").replace(/^Drafting: off \((.*?)\.?\)$/, "$1") : "";
+    $("sr-draft-off").hidden = !noDraft;
+    $("sr-draft-off").textContent = noDraft ? `Draft layer off: ${noDraft}.` : "";
     const drafts = totals.drafts_offered ? `${fmt((100 * totals.drafts_accepted) / totals.drafts_offered)}%` : "–";
     $("sr-totals").innerHTML = [
       ["Requests", fmt(totals.requests || 0)], ["Prompt tokens", kfmt(totals.prompt_tokens || 0)],
@@ -235,7 +239,7 @@ const SumoServe = (() => {
     ].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
     const link = hw.gpu_pcie_gen_max || hw.gpu_pcie_gen ? `PCIe Gen${hw.gpu_pcie_gen_max || hw.gpu_pcie_gen} x${hw.gpu_pcie_width || "?"}` : "–";
     $("sr-pc").innerHTML = [
-      ["Graphics card", hs.gpu_name || "–"], ["Link", link],
+      [st && st.system === "macOS" ? "Chip" : "Graphics card", hs.gpu_name || "–"], ["Link", link],
       ["Processor", hs.cpu_name ? `${hs.cpu_name.replace(/ \d+-Core Processor$/, "")} · ${hs.threads || hs.cores} threads` : "–"],
       ["RAM", hw.ram_total ? `${gb(hw.ram_total, 0)} GB` : "–"],
     ].map(([k, v]) => `<dt>${esc(k)}</dt><dd title="${esc(v)}">${esc(v)}</dd>`).join("");
@@ -432,7 +436,7 @@ const SumoServe = (() => {
     const dl = (st && st.download) || {}, busy = dl.state === "downloading";
     const row = (m) => {
       const inst = here.includes(m), mine = busy && dl.id === m.id;
-      const btn = inst ? (m.current ? "" : `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-remove="${esc(m.id)}"${busy ? " disabled" : ""}>Remove</button>`) : mine ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-cancel="1">Cancel</button>`
+      const btn = inst ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-remove="${esc(m.id)}"${busy ? " disabled" : ""}>Remove</button>` : mine ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-cancel="1">Cancel</button>`
         : `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-download="${esc(m.id)}"${busy ? " disabled" : ""} title="${esc((m.urls || []).join("\n"))}">Download</button>`;
       return `<tr><td>${esc(m.build_title || m.build)}</td><td>${gib(m.card_gib, 0)}</td><td>${gib(mem(m), 0)}</td><td>${gib(inst ? m.download_gb : m.need_gb ?? m.download_gb)}</td>
         <td>${inst ? "Yes" : "No"}</td><td class="sr-btn-cell">${btn}</td></tr>` + (mine ? `<tr class="sr-dl"><td colspan="6">
@@ -442,13 +446,13 @@ const SumoServe = (() => {
     const list = `<h4 class="sr-model-head">Models</h4>
       <table class="sr-cost sr-models"><thead><tr><th>Model</th><th>Card</th><th>Memory</th><th>Download</th><th>Installed</th><th></th></tr></thead>
       <tbody>${families(all).map((f) => `<tr class="sr-fam"><td colspan="6"><b>${esc(famName(f.head))}</b><span class="muted">${esc(famInfo(f.head))}</span></td></tr>${f.list.map(row).join("")}`).join("")}${((st && st.models_later) || []).map((m) => `<tr><td colspan="4">${ext(m.hf, `${m.title} ${m.build_title}`)}</td><td colspan="2" class="muted">Comes with a SumoServe update</td></tr>`).join("")}</tbody></table>
-      <p class="sr-note">Card: graphics memory required. Memory: card and PC memory combined. Download: total size, or the remaining size for a model not yet on this PC.</p>`;
+      <p class="sr-note">Card: graphics memory required. Memory: card and PC memory combined. Download: total size, or the remaining size for a model not yet on this computer.</p>`;
     const folder = (id, label, value, hint, note) => `<div class="sr-row sr-model-pick"><label for="${id}">${label}</label>
       <div class="sr-model-line"><input class="st-input" id="${id}" type="text" value="${esc(value)}" placeholder="${esc(hint)}" spellcheck="false"${busy ? " disabled" : ""}>
         <button class="st-btn st-btn--secondary sr-model-btn" type="button" data-browse="${id}"${busy ? " disabled" : ""}>Browse...</button></div>
       <p class="sr-note">${note}</p></div>`;
-    const folders = folder("sr-dir", "Download folder", ((st && st.folders) || {}).download || "", "", "New models go here, with the copy SumoServe prepares. Models already on this PC stay where they are.") +
-      folder("sr-mine", "Connect model files you already have", "", "D:\\Models", "Choose their folder. SumoServe finds the models in it and leaves the files in place.");
+    const folders = folder("sr-dir", "Download folder", ((st && st.folders) || {}).download || "", "", "New models go here, with the copy SumoServe prepares. Models already on this computer stay where they are.") +
+      folder("sr-mine", "Connect model files you already have", "", st && st.system === "Windows" ? "D:\\Models" : "~/Models", "Choose their folder. SumoServe finds the models in it and leaves the files in place.");
     return `<div id="sr-g-models"><div class="sr-row sr-model-pick"><label for="sr-model">Model</label>
       <div class="sr-model-line"><select class="st-input" id="sr-model"${here.length ? "" : " disabled"}>${families(here).map(group).join("") || "<option>No models connected</option>"}</select>
         <button class="st-btn st-btn--primary sr-model-btn" type="button" id="sr-model-use" hidden>Use this model</button>
@@ -529,10 +533,12 @@ const SumoServe = (() => {
   async function removeAction(id) {
     const m = ((st && st.models) || []).find((x) => x.id === id);
     if (!m) return;
-    if (!(await askConfirm(`Remove ${m.build_title || m.build}? Its files and prepared folder will be deleted from this PC.`, "Remove"))) return;
+    const then = m.current ? st.next_model ? ` It is the model in use: SumoServe goes on with ${st.next_model}.` : " It is the model in use, and no other model is ready on this computer: SumoServe goes on without one." : "";
+    if (!(await askConfirm(`Remove ${m.build_title || m.build}? Its files and prepared folder will be deleted from this computer.${then}`, "Remove"))) return;
     try {
       const r = (await api("sumorun/models/remove", {id})).removed || {};
-      toast("success", "Removed", `${r.title} was removed from this PC. ${fmt(r.freed_gb || 0, 1)} GB freed.`, 6000);
+      if (r.restarting) { followSetup("Removing the model", `${m.title} ${m.build_title}`); return; }
+      toast("success", "Removed", `${r.title} was removed from this computer. ${fmt(r.freed_gb || 0, 1)} GB freed.`, 6000);
     } catch (e) {
       toast("error", "Remove failed", e.message, 7000);
     }
@@ -584,10 +590,10 @@ const SumoServe = (() => {
       const rows = st.schema.filter((s) => s.group === g.id).map((s) => {
         const v = s.key in draft ? draft[s.key] : st.values[s.key];
         const tag = s.restart ? "" : `<span class="sr-tag">applies now</span>`;
-        // Start with Windows: off for a reason other than the switch (Windows' Startup apps, another copy) says so
+        // The start at sign-in: off for a reason other than the switch (the system's own settings, another copy) says so
         const sw = s.key === "start_with_windows" && st.start_with_windows;
-        const why = sw && !sw.on && sw.reason !== "off" && sw.reason !== "not Windows"
-          ? `<p class="sr-note" id="sr-why-start">Off: ${esc(sw.reason)}.${/test data folder/.test(sw.reason) ? "" : " Turn it on to resolve this."}</p>` : "";
+        const why = sw && !sw.on && sw.reason !== "off"
+          ? `<p class="sr-note" id="sr-why-start">Off: ${esc(sw.reason)}.${/test data folder/.test(sw.reason) ? "" : ` ${esc(sw.fix || "Turn it on to resolve this.")}`}</p>` : "";
         return `<div class="sr-row" data-k="${esc(s.key)}"><label for="sr-in-${esc(s.key)}">${esc(s.label)}${infoBtn(s.key, s.label)}${tag}</label>${inputFor(s, v)}${why}</div>`;
       }).join("");
       return `<section class="sr-group" id="sr-g-${esc(g.id)}"><h3>${esc(g.label)}</h3><p>${esc(g.help)}</p>${rows}${g.id === "model" ? modelsSection() : ""}</section>`;
@@ -748,7 +754,7 @@ const SumoServe = (() => {
     try { await fetch(`${base}health`, {mode: "no-cors", cache: "no-store"}); return {loaded: false}; } catch (e) { return null; }
   }
   function failRestart(msg) {
-    overlay("SumoServe did not restart", "fail", `${msg} Open SumoServe from the Start menu to try again.`, 0);
+    overlay("SumoServe did not restart", "fail", `${msg} Open SumoServe to try again.`, 0);
     lastOk = Date.now();
     restarting = false;
   }
@@ -761,7 +767,7 @@ const SumoServe = (() => {
       $("sr-overlay").hidden = false;
       $("sr-ov-title").textContent = "SumoServe is not running";
       $("sr-steps").innerHTML = "";
-      $("sr-ov-detail").textContent = "SumoServe was stopped or the PC restarted. Open SumoServe from the Start menu or the desktop. This page reconnects automatically.";
+      $("sr-ov-detail").textContent = "SumoServe was stopped or the computer restarted. Open SumoServe again. This page reconnects automatically.";
       $("sr-ov-prog").dataset.indeterminate = "";
       $("sr-dot").dataset.s = "down";
       $("sr-state").textContent = "Not running";

@@ -8,7 +8,6 @@ that shows once. A newer component (components.py) comes and goes into use by it
 asked, downloaded or swapped by itself; "Check now" (check_now) looks once, and what it finds waits for a click.
 SUMORUN_OFFLINE=1: no request at all. The Microsoft Store updates its own build: there only the model list is read.
 """
-import ctypes
 import datetime
 import json
 import os
@@ -20,7 +19,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from . import __version__, components, download, feeds, fetcher, hardware, models, paths, settings, signing, switch
+from . import __version__, components, download, feeds, fetcher, hardware, models, paths, settings, signing, switch, system
 
 UPDATE_CODE = 76                   # the server's exit code that asks the app to install the update
 EVERY, FIRST = 3600.0, 5.0         # seconds between checks (10% jitter), and before the first one
@@ -62,14 +61,6 @@ def _save(**kw) -> dict:
 
 
 # ---------------------------------------------------------------- when to check
-def store_build() -> bool:
-    """Installed by the Microsoft Store (the process has a package identity)."""
-    if os.name != "nt":
-        return False
-    n = ctypes.c_uint32(0)
-    return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), None) != 15700     # APPMODEL_ERROR_NO_PACKAGE
-
-
 def offline() -> bool:
     return os.environ.get("SUMORUN_OFFLINE") == "1"
 
@@ -94,7 +85,7 @@ def check() -> list:
     errors = []
     with _checking:
         for name in ("app", "models", "components"):
-            if name != "models" and store_build():
+            if name != "models" and system.store_build():
                 continue
             try:
                 if feeds.refresh(name) is not None:
@@ -111,7 +102,7 @@ def check() -> list:
 
 def check_now() -> str:
     """The Check now button, whatever the setting says: one look. The answer in words, "" when the strip has it."""
-    if store_build():
+    if system.store_build():
         return "The Microsoft Store updates this copy of SumoServe."
     if offline():
         return "SumoServe is in offline mode (SUMORUN_OFFLINE=1): it makes no requests."
@@ -137,8 +128,8 @@ def _component_ids() -> list:
     """The server folder and the engine of the model in use."""
     info = settings.setup_info()
     now = switch.current(info)
-    if store_build() or now is None:
-        return [] if store_build() else ["server"]
+    if system.store_build() or now is None:
+        return [] if system.store_build() else ["server"]
     model = models.CATALOG.get(now)
     if not model:
         return []
@@ -211,7 +202,7 @@ def poke() -> None:
 # ---------------------------------------------------------------- a newer SumoServe
 def newest() -> dict | None:
     """The app feed, when it names a version newer than this one."""
-    if not shown() or store_build():
+    if not shown() or system.store_build():
         return None
     feed = feeds.kept("app")
     return feed if feed and feeds.version(feed["version"]) > feeds.version(__version__) else None
@@ -221,7 +212,7 @@ def _engine_here(kind: str) -> str:
     """The engine archive this install was made from (written by the setup)."""
     folder = paths.ENGINE12_DIR if kind == "cuda12" else paths.ENGINE_DIR
     try:
-        return (folder / "archive.txt").read_text(encoding="utf-8").strip() if (folder / "sumoserve-engine.exe").is_file() else ""
+        return (folder / "archive.txt").read_text(encoding="utf-8").strip() if (folder / paths.ENGINE_EXE.name).is_file() else ""
     except OSError:
         return ""
 
@@ -312,7 +303,7 @@ def start_parts() -> dict:
 
 
 def _parts_view() -> dict | None:
-    if enabled() or not shown() or store_build():
+    if enabled() or not shown() or system.store_build():
         return None
     job, rec = PARTS.state(), record()
     if job.get("state") == "downloading":
@@ -329,17 +320,14 @@ def _parts_view() -> dict | None:
 
 # ---------------------------------------------------------------- the app's side (host.py, no server running)
 def install() -> subprocess.Popen:
-    """Start the downloaded setup, silent, over this install. It stops SumoServe, replaces it and starts it again."""
+    """Start the downloaded setup over this install. It stops SumoServe, replaces it and starts it again."""
     feed = feeds.kept("app")
     if not feed or feed["version"] != record().get("install"):
         raise ValueError("the downloaded update is not the newest one any more")
     setup = _folder(feed) / feed["setup"]["name"]
     if download.sha256(setup) != feed["setup"]["sha256"]:
         raise ValueError(f"{setup.name} changed after its download")
-    return subprocess.Popen(
-        [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1", f"/DIR={paths.APP_DIR}",
-         f"/LOG={paths.LOGS / 'update.log'}"], cwd=setup.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, creationflags=0x00000208 if os.name == "nt" else 0)      # detached, its own group
+    return system.start_update(setup)
 
 
 def install_failed(why: str) -> None:
@@ -403,7 +391,7 @@ def _model_view() -> dict | None:
 
 
 def view() -> dict:
-    return {"app": _app_view(), "parts": _parts_view(), "model": _model_view() if shown() else None, "by_hand": not store_build()}
+    return {"app": _app_view(), "parts": _parts_view(), "model": _model_view() if shown() else None, "by_hand": not system.store_build()}
 
 
 def tray_ready() -> str:

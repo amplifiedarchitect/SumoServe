@@ -2,7 +2,7 @@
 """Windows' own "Select Folder" dialog (IFileOpenDialog, FOS_PICKFOLDERS), for the setup page's Browse buttons: a web
 page cannot read a full folder path, so the page asks this process, which runs on the person's PC, to show it.
 
-    pick(title, start) -> the chosen folder, or None when the person cancels (or this is not Windows)
+    pick(title, start) -> the chosen folder, or None when the person cancels
 
 The dialog is owned by a hidden topmost window of this process, so it opens in front of the browser that asked (the
 browser has the foreground; this process cannot take it). One dialog at a time: BUSY while one is open.
@@ -12,58 +12,53 @@ from __future__ import annotations
 import ctypes
 import os
 import threading
-from ctypes import POINTER, byref, c_long, c_uint, c_void_p, c_wchar_p
+from ctypes import POINTER, byref, c_long, c_uint, c_void_p, c_wchar_p, wintypes
 
 BUSY = threading.Lock()
 
-if os.name == "nt":
-    from ctypes import wintypes
+_ole32, _shell32, _user32 = ctypes.windll.ole32, ctypes.windll.shell32, ctypes.windll.user32
 
-    _ole32, _shell32, _user32 = ctypes.windll.ole32, ctypes.windll.shell32, ctypes.windll.user32
+class GUID(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
 
-    class GUID(ctypes.Structure):
-        _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+    def __init__(self, text: str):
+        super().__init__()
+        _ole32.CLSIDFromString(c_wchar_p(text), byref(self))
 
-        def __init__(self, text: str):
-            super().__init__()
-            _ole32.CLSIDFromString(c_wchar_p(text), byref(self))
+CLSID_FileOpenDialog = "{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}"
+IID_IFileOpenDialog = "{D57C7288-D4AD-4768-BE02-9D969532D960}"
+IID_IShellItem = "{43826D1E-E718-42EE-BC55-A1E261C37BFE}"
+FOS_NOCHANGEDIR, FOS_PICKFOLDERS, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST = 0x8, 0x20, 0x40, 0x800
+SIGDN_FILESYSPATH = ctypes.c_int(0x80058000 - (1 << 32))      # 0x80058000 as the signed enum COM takes
+ERROR_CANCELLED = ctypes.c_long(0x800704C7 - (1 << 32)).value
+# IFileDialog's methods in vtable order (IUnknown 0-2, IModalWindow::Show 3)
+SHOW, SET_OPTIONS, GET_OPTIONS, SET_FOLDER, SET_TITLE, SET_OK_LABEL, GET_RESULT = 3, 9, 10, 12, 17, 18, 20
+RELEASE, SI_GET_DISPLAY_NAME = 2, 5
 
-    CLSID_FileOpenDialog = "{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}"
-    IID_IFileOpenDialog = "{D57C7288-D4AD-4768-BE02-9D969532D960}"
-    IID_IShellItem = "{43826D1E-E718-42EE-BC55-A1E261C37BFE}"
-    FOS_NOCHANGEDIR, FOS_PICKFOLDERS, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST = 0x8, 0x20, 0x40, 0x800
-    SIGDN_FILESYSPATH = ctypes.c_int(0x80058000 - (1 << 32))      # 0x80058000 as the signed enum COM takes
-    ERROR_CANCELLED = ctypes.c_long(0x800704C7 - (1 << 32)).value
-    # IFileDialog's methods in vtable order (IUnknown 0-2, IModalWindow::Show 3)
-    SHOW, SET_OPTIONS, GET_OPTIONS, SET_FOLDER, SET_TITLE, SET_OK_LABEL, GET_RESULT = 3, 9, 10, 12, 17, 18, 20
-    RELEASE, SI_GET_DISPLAY_NAME = 2, 5
+def _method(obj: c_void_p, index: int, *argtypes):
+    vtbl = ctypes.cast(obj, POINTER(POINTER(c_void_p))).contents
+    return ctypes.WINFUNCTYPE(c_long, c_void_p, *argtypes)(vtbl[index])
 
-    def _method(obj: c_void_p, index: int, *argtypes):
+def _release(obj: c_void_p) -> None:
+    if obj:
         vtbl = ctypes.cast(obj, POINTER(POINTER(c_void_p))).contents
-        return ctypes.WINFUNCTYPE(c_long, c_void_p, *argtypes)(vtbl[index])
+        ctypes.WINFUNCTYPE(c_uint, c_void_p)(vtbl[RELEASE])(obj)
 
-    def _release(obj: c_void_p) -> None:
-        if obj:
-            vtbl = ctypes.cast(obj, POINTER(POINTER(c_void_p))).contents
-            ctypes.WINFUNCTYPE(c_uint, c_void_p)(vtbl[RELEASE])(obj)
-
-    def _owner() -> int:
-        """A hidden topmost window: the dialog it owns is topmost too, so it shows in front of the browser."""
-        _user32.CreateWindowExW.restype = wintypes.HWND
-        _user32.CreateWindowExW.argtypes = [wintypes.DWORD, c_wchar_p, c_wchar_p, wintypes.DWORD, ctypes.c_int,
-                                            ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
-                                            wintypes.HINSTANCE, c_void_p]
-        sw, sh = _user32.GetSystemMetrics(0), _user32.GetSystemMetrics(1)
-        WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_POPUP = 0x8, 0x80, 0x80000000
-        return _user32.CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "STATIC", "SumoServe", WS_POPUP,
-                                       sw // 2, sh // 3, 0, 0, None, None, None, None) or 0
+def _owner() -> int:
+    """A hidden topmost window: the dialog it owns is topmost too, so it shows in front of the browser."""
+    _user32.CreateWindowExW.restype = wintypes.HWND
+    _user32.CreateWindowExW.argtypes = [wintypes.DWORD, c_wchar_p, c_wchar_p, wintypes.DWORD, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
+                                        wintypes.HINSTANCE, c_void_p]
+    sw, sh = _user32.GetSystemMetrics(0), _user32.GetSystemMetrics(1)
+    WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_POPUP = 0x8, 0x80, 0x80000000
+    return _user32.CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "STATIC", "SumoServe", WS_POPUP,
+                                   sw // 2, sh // 3, 0, 0, None, None, None, None) or 0
 
 
 def pick(title: str = "Choose a folder", start: str = "", ok_label: str = "Select folder") -> str | None:
-    """The folder the person chose, or None (cancelled, or not Windows). Raises RuntimeError("busy") when a dialog is
+    """The folder the person chose, or None (cancelled). Raises RuntimeError("busy") when a dialog is
     already open and OSError when Windows refuses the dialog."""
-    if os.name != "nt":
-        return None
     if not BUSY.acquire(blocking=False):
         raise RuntimeError("busy")
     owner, dlg, item, folder = 0, c_void_p(), c_void_p(), c_void_p()

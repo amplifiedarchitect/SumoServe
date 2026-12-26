@@ -1,7 +1,7 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """A newer server folder or engine program without a new SumoServe (components.json, the third signed feed).
 
-Ids: "server" (the whole server folder, its family modules included) and "engine-<family>-<cuda13|cuda12>" (one engine program;
+Ids: "server" (the whole server folder, its family modules included) and "engine-<family>-<cuda13|cuda12|metal>" (one engine program;
 NVIDIA's libraries stay in the installed engine folder). A version is this SumoServe's own plus a number (0.1.1.3), so a newer
 SumoServe always goes before the components made for an older one.
 
@@ -70,7 +70,8 @@ def libraries(kind: str) -> Path:
 
 
 def engine(family: str, program: str, kind: str) -> Path:
-    return (folder(engine_id(family, kind)) or libraries(kind)) / program
+    """The family's engine program; the family gives its Windows name."""
+    return (folder(engine_id(family, kind)) or libraries(kind)) / f"{program.removesuffix('.exe')}{paths.EXE}"
 
 
 def has_engine(family: str, program: str, kind: str) -> bool:
@@ -133,10 +134,12 @@ def unpack(file: Path, target: Path, cid: str) -> None:
                 raise OSError(f"{file.name} names a file outside its folder")
         z.extractall(tmp)
     right = (tmp / "serve" / "server.py").is_file() and (tmp / "families" / "__init__.py").is_file() if cid == "server" \
-        else any(p.suffix == ".exe" for p in tmp.iterdir())
+        else any(p.name.startswith("sumoserve-engine") for p in tmp.iterdir())
     if not right:
         shutil.rmtree(tmp, ignore_errors=True)
         raise OSError(f"{file.name} is not a {cid} component")
+    for p in tmp.glob("sumoserve-engine*"):
+        p.chmod(0o755)                             # a zip read this way loses it
     (tmp / DONE).write_text("")
     shutil.rmtree(target, ignore_errors=True)
     os.replace(tmp, target)

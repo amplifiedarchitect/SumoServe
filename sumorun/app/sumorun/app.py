@@ -9,23 +9,14 @@ and open the page in the default browser when it answers; already running = open
                                 "" = SumoServe's own folder, the default model)
     SumoServe.exe --autostart on|off   start with Windows (the installer's task; also in Advanced settings)
 """
-import ctypes
-import hashlib
 import json
 import os
 import sys
 import threading
 import time
 
-from . import SERVICE, paths, settings
+from . import SERVICE, paths, settings, system
 from .host import Host, health, log
-
-# a test with its own data folder (SUMORUN_DATA_DIR) gets its own names, so it never blocks or stops a real install
-_SUFFIX = ("." + hashlib.sha1(str(paths.DATA_DIR).lower().encode()).hexdigest()[:10]
-           if paths.TEST else "")
-MUTEX = "Local\\SumoServe.Host" + _SUFFIX
-STOP_EVENT = "Local\\SumoServe.Stop" + _SUFFIX
-ERROR_ALREADY_EXISTS = 183
 
 
 def _known_port() -> int:
@@ -48,12 +39,11 @@ def _open(port: int) -> None:
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     background = "--background" in argv
-    k32 = ctypes.windll.kernel32 if os.name == "nt" else None
-    try:                                                          # an old-name install's sign-in start, moved to SumoServe
-        from . import autostart
-        autostart.migrate_legacy()
-    except Exception as e:                                        # never keep the app from starting
-        log("autostart migration:", e)
+    if os.name == "nt":
+        try:                                                      # an old-name install's sign-in start, moved to SumoServe
+            system.autostart.migrate_legacy()
+        except Exception as e:                                    # never keep the app from starting
+            log("autostart migration:", e)
 
     if "--install-choice" in argv:                                # the installer's model page: where the model comes from
         i = argv.index("--install-choice")
@@ -65,24 +55,12 @@ def main(argv=None) -> int:
 
     if "--autostart" in argv:                                     # the installer's "Start when I sign in" task
         on = (argv[argv.index("--autostart") + 1:] + ["on"])[0] != "off"
-        from . import autostart
         settings.save({"start_with_windows": on})
-        autostart.apply(on)
+        system.autostart.apply(on)
         return 0
 
     if "--stop" in argv:
-        ev = k32.OpenEventW(0x0002, False, STOP_EVENT)          # EVENT_MODIFY_STATE
-        if ev:
-            k32.SetEvent(ev)
-            k32.CloseHandle(ev)
-            for _ in range(120):                                  # wait until the host is gone
-                m = k32.OpenMutexW(0x00100000, False, MUTEX)      # SYNCHRONIZE
-                if not m:
-                    return 0
-                k32.CloseHandle(m)
-                time.sleep(0.5)
-            return 1
-        return 0
+        return 0 if system.Instance().stop_running() else 1
 
     port = _known_port()
     h = health(port)
@@ -91,8 +69,8 @@ def main(argv=None) -> int:
             _open(port)
         return 0
 
-    mutex = k32.CreateMutexW(None, False, MUTEX)
-    if k32.GetLastError() == ERROR_ALREADY_EXISTS:              # another start is under way: wait for its page
+    instance = system.Instance()
+    if not instance.take():                                      # another start is under way: wait for its page
         for _ in range(360):
             port = _known_port()
             if health(port):
@@ -103,14 +81,13 @@ def main(argv=None) -> int:
         return 0
 
     log("SumoServe starting", "(background)" if background else "")
-    stop_event = k32.CreateEventW(None, True, False, STOP_EVENT)
     from .tray import Tray
     host = Host()
     tray = Tray(host)
     host.on_change = tray.refresh
 
     def watch_stop():
-        k32.WaitForSingleObject(stop_event, 0xFFFFFFFF)
+        instance.wait_stop()
         log("stop asked (--stop)")
         tray.stop()
 
@@ -123,7 +100,6 @@ def main(argv=None) -> int:
     finally:
         if host.phase != "stopped":
             host.stop()
-        k32.CloseHandle(stop_event)
-        k32.CloseHandle(mutex)
+        instance.release()
     log("SumoServe ended")
     return 0

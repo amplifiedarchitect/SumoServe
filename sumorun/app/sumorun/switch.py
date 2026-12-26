@@ -10,6 +10,7 @@ before (model_dirs, prep_bases) and the person's own folders (model_folder, mode
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 from . import models, paths, settings
@@ -56,11 +57,15 @@ def current(info: dict) -> str | None:
     return None if info.get("later") else info.get("model") or models.DEFAULT
 
 
+def typed_folder(path: str) -> Path:
+    return Path(os.path.expandvars(str(path or "").strip().strip('"'))).expanduser()
+
+
 def usable_folder(path: str) -> Path:
     """The folder a person chose, made when it is new; ValueError in words when it cannot be used."""
-    p = Path(os.path.expandvars(str(path or "").strip().strip('"')))
+    p = typed_folder(path)
     if not p.is_absolute():
-        raise ValueError("Enter a full folder path, for example D:\\Models.")
+        raise ValueError(f"Enter a full folder path, for example {Path.home() / 'Models'}.")
     try:
         p.mkdir(parents=True, exist_ok=True)
         probe = p / ".sumoserve-write-test"
@@ -175,7 +180,7 @@ def match(model: dict, by_size: dict, renamed: bool = True) -> dict:
 
 def connect_folder(path: str) -> list:
     """Look for models in a folder the person has; the complete ones join the list. Their ids."""
-    folder = Path(os.path.expandvars(str(path or "").strip().strip('"')))
+    folder = typed_folder(path)
     if not folder.is_dir():
         raise ValueError(f"The folder {folder} does not exist.")
     info, by_size = settings.setup_info(), scan(folder)
@@ -193,9 +198,13 @@ def connect_folder(path: str) -> list:
 
 def note_fetched(path) -> None:
     """SumoServe downloaded this file: Remove may delete it, also from a folder the person chose."""
-    have = settings.setup_info().get("fetched") or []
+    info = settings.setup_info()
+    have = info.get("fetched") or []
     if str(path) not in have:
         settings.save_setup(fetched=[*(p for p in have if Path(p).is_file()), str(path)])
+    left = [w for w in info.get("removing") or [] if str(path) not in w["files"]]
+    if left != (info.get("removing") or []):                             # downloaded again: no longer to be deleted
+        settings.save_setup(removing=left)
 
 
 def _drive(p: Path) -> Path:
@@ -219,7 +228,7 @@ def space_problem(model: dict, info: dict, have: dict) -> str | None:
     for folder, size in need.items():
         at = _drive(folder)
         if not at.exists():
-            return f"The drive of {folder} is not on this PC. Choose another folder."
+            return f"The drive of {folder} is not on this computer. Choose another folder."
         dev = at.stat().st_dev
         drives[dev] = (at, drives.get(dev, (at, 0))[1] + size)
     for at, size in drives.values():
@@ -231,7 +240,11 @@ def space_problem(model: dict, info: dict, have: dict) -> str | None:
 
 
 def use(model_id: str) -> dict:
-    info = settings.setup_info()
+    return settings.save_setup(**_chosen(model_id, settings.setup_info()))
+
+
+def _chosen(model_id: str, info: dict) -> dict:
+    """The setup record's changes when this model becomes the one in use."""
     if not models.offered(model_id, current(info), info.get("hardware")):
         raise ValueError(f"SumoServe has no model {model_id!r}")
     model = models.CATALOG[model_id]
@@ -239,10 +252,11 @@ def use(model_id: str) -> dict:
     source = info.get("model_source")
     if len(files) < len(model["files"]):
         source = "download"                  # what is missing comes from Hugging Face, checked file by file
-    return settings.save_setup(model=model_id, files=files, prepared={}, done=False, later=False,
-                               model_source=source or "folder", model_entry=models.feed_entry(model_id),
-                               prep_base=str(prep_bases(info)[0]), prep_dir=str(prep_dir(model_id, info)),
-                               switched_from=current(info))
+    left = [w for w in info.get("removing") or [] if w["id"] != model_id]     # chosen again before its removal ended: it stays
+    return dict(model=model_id, files=files, prepared={}, done=False, later=False, removing=left,
+                model_source=source or "folder", model_entry=models.feed_entry(model_id),
+                prep_base=str(prep_bases(info)[0]), prep_dir=str(prep_dir(model_id, info)),
+                switched_from=current(info))
 
 
 def verify() -> dict:
@@ -274,39 +288,56 @@ def _size(p: Path) -> int:
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
 
 
-def remove(model_id: str) -> dict:
-    """Take a model off this PC (the Remove button): its downloaded files and its prepared folder.
-    Deleted only inside SumoServe's own folders: the download folder and the prepared folder. A file in the person's
-    own model folder is never deleted (unless that folder is SumoServe's own), a file another model on this PC also
-    uses stays (the shared second shards, the picture reader), and the running model cannot be removed."""
-    info = settings.setup_info()
-    now = current(info)
-    model = models.CATALOG.get(model_id)
-    if model is None:
-        raise ValueError(f"SumoServe has no model {model_id!r}")
-    if model_id == now:
-        raise ValueError(f"{model['build_title']} is the model running. Switch to another model first.")
+def next_model(info: dict, but: str | None = None) -> str | None:
+    """The model SumoServe goes on with when the one in use is removed: another one that is ready on this PC, or None."""
+    but = but or current(info)
+    return next((mid for mid, m in models.CATALOG.items() if mid != but and models.offered(mid, hw=info.get("hardware"))
+                 and complete(m, on_disk(m, info)) and models.is_prepared(m, prep_dir(mid, info))), None)
+
+
+def _to_delete(model: dict, info: dict, stays: str | None) -> dict:
+    """What Remove deletes of a model while `stays` is the model in use.
+    Only inside SumoServe's own folders: the download folder and the prepared folder. A file in the person's own model
+    folder is never deleted (unless that folder is SumoServe's own), and a file another model on this PC also uses
+    stays (the shared second shards, the picture reader)."""
     data = paths.DATA_DIR.resolve()
     ours = [d.resolve() for d in own_folders(info)]
     # the person pointed at SumoServe's own folder: it is still ours
     theirs = [d for d in (f.resolve() for f in their_folders(info)) if not _inside(d, data)]
     fetched = {str(Path(p).resolve()) for p in info.get("fetched") or []}
-    prep = prep_dir(model_id, info).resolve()
+    prep = prep_dir(model["id"], info).resolve()
     base = next(b for b in (p.resolve() for p in prep_bases(info)) if prep == b or prep.parent == b)
-    keep = {str(Path(p).resolve()) for p in (info.get("files") or {}).values() if p}
+    in_use = (info.get("files") or {}).values() if model["id"] != current(info) else ()
+    keep = {str(Path(p).resolve()) for p in in_use if p}
     for oid, other in models.CATALOG.items():
-        if oid == model_id:
+        if oid == model["id"]:
             continue
         have = on_disk(other, info)
-        if oid == now or complete(other, have) or models.is_prepared(other, prep_dir(oid, info)):
+        if oid == stays or complete(other, have) or models.is_prepared(other, prep_dir(oid, info)):
             keep |= {str(Path(p).resolve()) for p in have.values()}
+    files = [p for p in on_disk(model, info).values() if (q := str(Path(p).resolve())) not in keep and (
+        q in fetched or any(_inside(Path(q), d) for d in ours) and not any(_inside(Path(q), t) for t in theirs))]
+    folders = []
+    if prep.is_dir():
+        if prep != base:
+            folders = [prep]
+        elif _inside(base, data):                # the default model's prepared files sit in the base folder itself
+            folders = [c for c in base.iterdir() if c.name not in models.CATALOG]
+    return {"id": model["id"], "title": model["build_title"], "files": files, "prepared": [str(c) for c in folders],
+            "ours": [str(d) for d in ours]}
+
+
+def _delete(what: dict) -> dict:
+    """Delete what _to_delete() named; what is gone already is passed over."""
+    ours = [Path(d) for d in what["ours"]]
     freed, gone, count = 0, set(), 0
-    for p in on_disk(model, info).values():
+    for p in what["files"]:
         q = Path(p).resolve()
-        if str(q) in keep or str(q) not in fetched and (not any(_inside(q, d) for d in ours) or any(_inside(q, t) for t in theirs)):
+        if not q.is_file():
             continue
-        freed += q.stat().st_size
+        size = q.stat().st_size
         q.unlink()
+        freed += size
         gone |= {str(Path(p)), str(q)}
         count += 1
         for d in q.parents:                      # models\<family>\<build>\ left empty
@@ -314,14 +345,8 @@ def remove(model_id: str) -> dict:
                 d.rmdir()
             else:
                 break
-    if prep.is_dir():
-        if prep != base:
-            items = [prep]
-        elif _inside(base, data):                # the default model's prepared files sit in the base folder itself
-            items = [c for c in base.iterdir() if c.name not in models.CATALOG]
-        else:
-            items = []
-        for c in items:
+    for c in (Path(p) for p in what["prepared"]):
+        if c.exists():
             freed += _size(c)
             shutil.rmtree(c) if c.is_dir() else c.unlink()
     if gone:                                     # the cache of checked files forgets them
@@ -333,4 +358,41 @@ def remove(model_id: str) -> dict:
         cache = {k: v for k, v in cache.items() if k.rsplit("|", 2)[0] not in gone}
         paths.RUN_DIR.mkdir(parents=True, exist_ok=True)
         cache_p.write_text(json.dumps(cache, indent=1))
-    return {"id": model_id, "title": model["build_title"], "freed_gb": round(freed / 1e9, 1), "files": count}
+    return {"id": what["id"], "title": what["title"], "freed_gb": round(freed / 1e9, 1), "files": count}
+
+
+def remove(model_id: str) -> dict:
+    """Take a model off this PC (the Remove button): its downloaded files and its prepared folder (_to_delete).
+    The model in use: its engine holds the files open, so SumoServe first goes on with another model that is ready here,
+    or with none, and the server starts again ("restarting"); the app deletes the files between the two (finish_removal)."""
+    info = settings.setup_info()
+    model = models.CATALOG.get(model_id)
+    if model is None:
+        raise ValueError(f"SumoServe has no model {model_id!r}")
+    if model_id != current(info):
+        return _delete(_to_delete(model, info, current(info)))
+    then = next_model(info)
+    what = _to_delete(model, info, then)
+    if then:                                     # one write: a click that fails changes nothing
+        new = _chosen(then, info)
+        settings.save_setup(**{**new, "removing": [*new["removing"], what], "switched_from": None})
+    else:
+        settings.save_setup(removing=[*(info.get("removing") or []), what], model=None, model_entry=None, model_source=None, prepared={}, files={},
+                            prep_base=str(prep_bases(info)[0]), prep_dir=None, switched_from=None, done=False, later=True)
+    return {"id": model_id, "title": model["build_title"], "restarting": True, "next": then}
+
+
+def finish_removal(wait: float = 30.0) -> list:
+    """Delete the models that were in use when Remove was clicked, once their server has ended; what was deleted. A file
+    an engine still holds is tried again for `wait` seconds, then at SumoServe's next start."""
+    done, end = [], time.monotonic() + wait
+    while todo := settings.setup_info().get("removing"):
+        try:
+            done.append(_delete(todo[0]))
+        except OSError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.5)
+            continue
+        settings.save_setup(removing=todo[1:])
+    return done

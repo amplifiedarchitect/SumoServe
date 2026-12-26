@@ -2,7 +2,7 @@
 """Qwen3.8-Flash-Next. Pins: the engine's own (data/gguf_fingerprints.json, sumoserve_control/pictures.py)."""
 from pathlib import Path
 
-from .common import engine_flags, picture_reader, pinned, tokenizer_there, two_files_ready
+from .common import BACKEND, engine_flags, picture_reader, pinned, tokenizer_there, two_files_ready
 
 ID = "qwen3.8-flash-next"
 INFO = {"title": "Qwen3.8-Flash-Next", "maker": "Alibaba (Qwen)", "size": "125B, 6B active", "good_at": "strongest answers, long reading",
@@ -52,6 +52,6 @@ def ready(prep: dict, files: dict) -> bool:
 def launch(c) -> dict:
     args = ["--pack", c.prep["pack"], "--native", c.files["shard1"], "--ple-gguf", c.files["shard2"],
             "--expert-profile", str(c.server / "data" / "expert-profile.bin"),
-            "--spec", "4", "--spec-min-p", "0.5", "--max-context", str(c.ctx)]
+            *(["--spec", "4", "--spec-min-p", "0.5"] if BACKEND == "cuda" else ["--spec", "2"]), "--max-context", str(c.ctx)]
     return {"args": engine_flags(args, c), "tokenizer": str(Path(c.prep["pack"]) / "tokenizer"), "model_name": "qwen3.8-flash-next",
             "config": {}, "vision_model": c.files["shard1"] if picture_reader(c) else None}

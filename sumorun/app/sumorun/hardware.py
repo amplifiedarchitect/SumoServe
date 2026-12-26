@@ -7,12 +7,15 @@ an NVIDIA card with 6 GB, 16 GB of RAM, and room on the disk for the model and t
 newer runs the engine in engine\\ (CUDA 13); a GTX 10-series (Pascal) or Volta card runs the one in engine-cuda12\\
 (CUDA 12.9, the engine's SUMOSERVE_EXPERIMENTAL_SM60 build: CUDA 13 cannot run those cards).
 Without engine-cuda12\\ the floor is RTX 20. A PC below it gets the message: "Your PC does not
-meet the minimum requirements for SumoServe. Reason: ..." with the reasons filled in.
+meet the minimum requirements for SumoServe. Reason: ..." with the reasons filled in. A Mac has its own rules: mac_hardware.py.
 """
 import ctypes
 import os
 import shutil
+import sys
 from pathlib import Path
+
+from . import system
 
 GIB = 1024 ** 3
 MIN_VRAM_GIB = 6.0
@@ -134,7 +137,7 @@ def problems(hw: dict) -> list[str]:
 
 
 def refusal(reasons: list[str]) -> str:
-    return "Your PC does not meet the minimum requirements for SumoServe. Reason: " + "; ".join(reasons) + "."
+    return f"Your {system.COMPUTER} does not meet the minimum requirements for SumoServe. Reason: " + "; ".join(reasons) + "."
 
 
 def pick(hw: dict) -> dict:
@@ -150,3 +153,12 @@ def pick(hw: dict) -> dict:
     cards = usable(hw)
     vram = max((g["vram_gib"] for g in cards), default=0)
     return {"context_length": ctx, "kv_resident": 32768 if vram >= 16 else 20480}
+
+
+def parallel(asked: int, hw: dict, files: dict, context: int) -> int:
+    """The chats to run at once: the engine itself makes them fit on the card."""
+    return asked
+
+
+if sys.platform == "darwin":
+    from .mac_hardware import engine_for, parallel, pick, problems, survey  # noqa: F811

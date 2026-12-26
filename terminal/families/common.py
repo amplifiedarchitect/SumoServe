@@ -1,6 +1,9 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """What several families share."""
+import sys
 from pathlib import Path
+
+BACKEND = "metal" if sys.platform == "darwin" else "cuda"
 
 
 def pinned(files: dict, repo: str, revision: str) -> list:
@@ -34,11 +37,13 @@ def engine_flags(args: list, c) -> list:
     """The person's settings as the main engine's flags (Qwen4, Flash-Next)."""
     v = c.vals
     args = set_flag(args, "--kv", c.kv)                       # the person's level, never swapped for a default
+    args = set_flag(args, "--vision", True if picture_reader(c) else None)
+    if BACKEND == "metal":                                    # one memory: the engine shares it out by itself
+        return args
     args = set_flag(args, "--kv-resident", min(int(v["kv_resident"]), c.ctx) if c.ctx >= 20480 else None)
     args = set_flag(args, "--expert-cache", v["expert_cache"] or "auto")
     args = set_flag(args, "--prefill", int(v["prefill"]))
-    args = set_flag(args, "--vram-reserve-mib", int(v["vram_reserve_mib"]))
-    return set_flag(args, "--vision", True if picture_reader(c) else None)
+    return set_flag(args, "--vram-reserve-mib", int(v["vram_reserve_mib"]))
 
 
 def tokenizer_there(pack: Path) -> bool:

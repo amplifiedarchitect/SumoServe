@@ -143,6 +143,7 @@
 .sr-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:var(--st-fs-sm)}
 .sr-kv dt{color:var(--st-ink-muted)}
 .sr-kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.sr-draft-off{margin:0;font-size:var(--st-fs-sm);color:var(--st-warn-text)}
 
 @media (max-width:1280px){.sr-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.sr-grid,.sr-grid--b{grid-template-columns:1fr}
   .sr-hero{grid-template-columns:1fr}}

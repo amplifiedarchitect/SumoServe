@@ -106,7 +106,7 @@ def start(model_id: str, on_done=None) -> dict:
     model = models.CATALOG[model_id]
     todo = missing(model, info)
     if not todo:
-        raise ValueError(f"{model['title']} {model['build_title']} is already on this PC.")
+        raise ValueError(f"{model['title']} {model['build_title']} is already on this computer.")
     short = switch.space_problem(model, info, switch.on_disk(model, info))
     if short:
         raise ValueError(short)

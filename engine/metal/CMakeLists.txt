@@ -102,6 +102,7 @@ if(Python3_Interpreter_FOUND)
       --cxx "${CMAKE_OBJCXX_COMPILER}" --runtime "$<TARGET_FILE:mtl_rt>" --runtime-core "$<TARGET_FILE:mtl_rt_core>"
       --build-dir "${CMAKE_BINARY_DIR}/prompt-workspace-test")
   set_tests_properties(prompt_workspace_growth PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+  add_test(NAME kv_cpu COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_kv_cpu.py" --cxx "${CMAKE_CXX_COMPILER}")
 endif()
 
 if(SUMOSERVE_BUILD_HY4_FLASH_METAL)

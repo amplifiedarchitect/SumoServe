@@ -2013,14 +2013,14 @@ KV_READY = {("gguf", "fp16"): True, ("gguf", "int8"): True, ("gguf", "k8v4"): Tr
             ("sumoserve", "fp16"): True, ("sumoserve", "int8"): True, ("sumoserve", "k8v4"): True, ("sumoserve", "q4_0"): True, ("sumoserve", "fp8"): True}
 #: a format that only some backends take: {word: backends}
 KV_BACKENDS = {"fp8": ("cuda",)}
-#: a backend whose engine has only some formats, for BOTH sources: the Metal window stores K/V as int8 and nothing else, and `--kv` is ignored there (Q4-METAL).  The panel shows the single value (the select is
-#: disabled), the Terminal offers only int8, and setup, the launcher and serve write and pass no `--kv` on a Mac (kv_flag_wanted).  The memory term is the int8 bytes.
+#: a backend the Terminal offers fewer formats on, for BOTH sources: the Metal engine stores K/V as int8 (its default) or turbo4, and the Terminal offers int8.  The panel shows the single value (the select is
+#: disabled), and setup, the launcher and serve write and pass no `--kv` on a Mac (kv_flag_wanted).  The memory term is the int8 bytes.
 KV_BACKEND_CHOICES = {"metal": ["int8"]}
-KV_BACKEND_NOTES = {"metal": "On a Mac the context memory is int8 (the only format the Mac engine has)."}
+KV_BACKEND_NOTES = {"metal": "On a Mac the Terminal keeps the context memory as int8."}
 
 
 def kv_flag_wanted(backend=None) -> bool:
-    """Is `--kv` written and passed for this backend?  Not on a Mac: the Metal engine ignores it, so it stays out of the argv and the config."""
+    """Is `--kv` written and passed for this backend?  Not on a Mac: int8 is the Metal engine's default, so it stays out of the argv and the config."""
     return str(backend or "").strip().lower() not in KV_BACKEND_CHOICES
 KV_WORDS = {"int8": "same quality as fp16, faster prompt reading", "k8v4": "less memory for long context", "q4_0": "less memory for long context", "fp16": "the reference, most memory",
             "fp8": "like int8, slightly less exact; NVIDIA first"}
@@ -2037,7 +2037,7 @@ def kv_choices(build, backend=None) -> list[str]:
     """The K/V formats offered for this build on this backend: the source's list, minus a format whose readiness entry is False and a format this backend does not take (no backend means cuda)."""
     src = loop_source(build)
     be = str(backend or "cuda").lower()
-    if be in KV_BACKEND_CHOICES:                             # a Mac: the Metal engine has int8 and nothing else, whatever the other engines' readiness says
+    if be in KV_BACKEND_CHOICES:                             # a Mac: int8 alone, whatever the other engines' readiness says
         return list(KV_BACKEND_CHOICES[be])
     return [k for k in KV_CHOICES[src] if KV_READY.get((src, k), False) and be in KV_BACKENDS.get(k, (be,))]
 
@@ -2603,8 +2603,11 @@ def model_key(build: str = DEFAULT_BUILD) -> str:
     return TAG + build.lower()
 
 
+BUILD_CONFIG_KEY = "build"             # the run config's build, said by the program that wrote the config (a model_name may be the family's, and a prepared file's name names no build)
+
+
 def build_of_model_name(model_name: str | None) -> str | None:
-    """"qwen4-35b-a3b-ultra" -> "Ultra", None for any other model (the bare family id names the default build)."""
+    """"qwen4-35b-a3b-ultra" -> "Ultra", None for any other model (the bare family id names the default build). A run config is read with build_of_config, never by its name alone."""
     low = str(model_name or "").lower()
     if low == FAMILY:
         return DEFAULT_BUILD
@@ -2660,24 +2663,40 @@ def is_main_converted_config(cfg, args=None) -> bool:
     m_norm = str(m).replace("\\", "/").lower()
     if "--kv-grow" not in arg_list and f"/{MAIN_SUBDIR}/" not in m_norm:
         return False
-    build = build_of_model_name(cfg.get("model_name")) or build_of_converted_file(m)
-    return build in BUILDS
+    return build_of_config(cfg, arg_list) in BUILDS
+
+
+def stated_build(cfg, args=None) -> str | None:
+    """The build a run config states: its own word (BUILD_CONFIG_KEY), else the one its model_name spells out, else the model file its arguments name (a .sumoserve build, a converted tier GGUF, or a quant's GGUF shard or
+    trunk view), else None.  The bare family name and the plain trunk view (trunk40.gguf) state no build: every build may carry them.  A config copied to a new model_name ("qwen4-35b-a3b-ultra-loop", a profile of the bench) still runs the same file (#8403)."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    if cfg.get(BUILD_CONFIG_KEY) in ALL_BUILDS:
+        return cfg[BUILD_CONFIG_KEY]
+    name = str(cfg.get("model_name") or "").lower()
+    path = model_arg(args if args is not None else cfg.get("args"))
+    plain = str(path or "").replace("\\", "/").rsplit("/", 1)[-1] == gguf_trunk_view(GGUF_BUILD)
+    return (build_of_model_name(name) if name != FAMILY else None) or build_of_file(path) or build_of_converted_file(path) or (None if plain else build_of_gguf_file(path))
 
 
 def build_of_config(cfg, args=None) -> str | None:
-    """The build a run config is for: its model_name when that names one, else the model file its arguments name (a .sumoserve build, a converted tier GGUF, or a quant's GGUF shard or trunk view), else None.  A config copied to a
-    new model_name ("qwen4-35b-a3b-ultra-loop", a profile of the bench) still runs the same file, so every decision that depends on the build (Loop, the draft layer, pictures) reads it from here (#8403)."""
+    """The build a run config is for: every decision that depends on the build (the draft layer, pictures, Loop, the engine program) reads it from here.  The build it states (stated_build); else, for a GGUF file whose name
+    says no build (a prepared or imported one), the default GGUF build, as the app host reads it (qwen4.mjs qwen4BuildOfConfig); else the default build for the bare family name; else None."""
     cfg = cfg if isinstance(cfg, dict) else {}
-    named = build_of_model_name(cfg.get("model_name"))
-    if named:
-        return named
-    path = model_arg(args if args is not None else cfg.get("args"))
-    named = build_of_file(path) or build_of_converted_file(path) or build_of_gguf_file(path)
-    if named:
-        return named
-    if str(path or "").lower().endswith(".gguf"):             # a GGUF of the person's own (an imported or custom-label build): the engine of the GGUF builds, as the app host reads it (qwen4.mjs qwen4BuildOfConfig)
+    build = stated_build(cfg, args)
+    if build:
+        return build
+    if str(model_arg(args if args is not None else cfg.get("args")) or "").lower().endswith(".gguf"):
         return GGUF_BUILD
-    return None
+    return build_of_model_name(cfg.get("model_name"))
+
+
+def config_name(cfg, args=None) -> str | None:
+    """A run config's model_name for the rules that read the build from a name (drafting.py): a Qwen4 config gets the name that spells out its build, any other config its own."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    name = cfg.get("model_name")
+    if str(name or "").lower() == FAMILY or (cfg.get("arch") == ARCH and cfg.get(BUILD_CONFIG_KEY) in ALL_BUILDS):
+        return model_key(build_of_config(cfg, args))
+    return name
 
 
 def build_of_file(path) -> str | None:

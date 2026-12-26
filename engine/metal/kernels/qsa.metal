@@ -89,7 +89,101 @@ struct QsaArgs {
 
 // cache layout per layer
 //   kq/vq [cell][kv head][256] int8, ks/vs [cell][kv head][4] half
+//   KV_TURBO4 (--kv turbo4, kv_q4.hpp): kq/vq [cell][kv head][2] blocks of 128 values, each an fp16 norm and 64 bytes of
+//   4-bit codes (value j in the low half of byte j, value j + 64 in the high half); ks/vs are not read.  q, k and v are
+//   rotated by turbo4_rotate before they are stored or scored, the attention's output is rotated back.
 //   tail [4][128] f32 (slot = cell % 4), dead [128], pooled [max_cells / 4 + 1][128]
+//
+// kv_scale: the scale of values 64 g .. 64 g + 63 of a row (row = cell * QKV + kv head); kv_code: value d, unscaled
+#if KV_TURBO4
+#define TURBO4_BLOCK 66
+
+constant float turbo4_centroids[16] = {
+    -0.241529f, -0.182877f, -0.143016f, -0.111036f, -0.083292f, -0.058050f, -0.034299f, -0.011349f,
+     0.011349f,  0.034299f,  0.058050f,  0.083292f,  0.111036f,  0.143016f,  0.182877f,  0.241529f,
+};
+constant float turbo4_mids[15] = {
+    -0.212203f, -0.162947f, -0.127026f, -0.097164f, -0.070671f, -0.046174f, -0.022824f,  0.0f,
+     0.022824f,  0.046174f,  0.070671f,  0.097164f,  0.127026f,  0.162947f,  0.212203f,
+};
+constant uint turbo4_sign1[8] = {0x1871F089u, 0x90DB8608u, 0x2AB05AC5u, 0x415C722Au, 0x023C0DBEu, 0x7342AFF4u, 0x652DE564u, 0x32057CE5u};
+constant uint turbo4_sign2[8] = {0xA94273FBu, 0xB4CE79B8u, 0x37B82426u, 0x02C9562Cu, 0x7BC00576u, 0x86F816BDu, 0x388A5E7Cu, 0x79701A97u};
+
+static inline float turbo4_flip(float x, constant uint* sign, int d) {
+    return ((sign[d >> 5] >> (d & 31)) & 1u) ? x : -x;
+}
+
+// One simdgroup rotates the 256 values at x in place: signs, a Walsh-Hadamard transform, signs (inverse: the signs swapped).
+static inline void turbo4_rotate(threadgroup float* x, bool inverse, ushort lane) {
+    float r[8];
+    for (int i = 0; i < 8; ++i) {
+        const int d = 32 * i + lane;
+        r[i] = turbo4_flip(x[d], inverse ? turbo4_sign2 : turbo4_sign1, d) * 0.0625f;
+    }
+    for (int h = 1; h < 32; h *= 2)
+        for (int i = 0; i < 8; ++i) {
+            const float o = simd_shuffle(r[i], ushort(lane ^ h));
+            r[i] = (lane & h) ? o - r[i] : r[i] + o;
+        }
+    for (int h = 1; h < 8; h *= 2)
+        for (int i = 0; i < 8; ++i)
+            if (!(i & h)) {
+                const float a = r[i], b = r[i + h];
+                r[i] = a + b;
+                r[i + h] = a - b;
+            }
+    for (int i = 0; i < 8; ++i) {
+        const int d = 32 * i + lane;
+        x[d] = turbo4_flip(r[i], inverse ? turbo4_sign1 : turbo4_sign2, d);
+    }
+}
+
+// turbo4_rotate for a threadgroup of 256 threads, each with its own value x; row: 256 floats of scratch
+static inline float turbo4_rotated(float x, bool inverse, threadgroup float* row, ushort tid, ushort sg, ushort lane) {
+    row[tid] = x;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg == 0) turbo4_rotate(row, inverse, lane);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    return row[tid];
+}
+
+// the length of each block's 128 values v, one per thread
+static inline float turbo4_length(float v, threadgroup float* part, ushort sg, ushort lane) {
+    const float s = simd_sum(v * v);
+    if (lane == 0) part[sg] = s;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const int b = sg & 4;
+    const float l = sqrt((part[b] + part[b + 1]) + (part[b + 2] + part[b + 3]));
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    return l;
+}
+
+// stores the rotated row x, one value per thread, as two blocks at dst
+static inline void turbo4_store(float x, device char* dst, threadgroup float* row, threadgroup float* part, ushort tid, ushort sg,
+                                ushort lane) {
+    const float len = turbo4_length(x, part, sg, lane);
+    const float u = len > 1e-12f ? x / len : 0.0f;
+    int c = 0;
+    for (int i = 0; i < 15; ++i) c += u >= turbo4_mids[i];
+    const float got = turbo4_length(turbo4_centroids[c], part, sg, lane);
+    row[tid] = float(c);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    device char* block = dst + (tid >> 7) * TURBO4_BLOCK;
+    if ((tid & 127) == 0) *(device half*)block = half(len / got);
+    if ((tid & 64) == 0) block[2 + (tid & 63)] = char(c | (int(row[tid + 64]) << 4));
+}
+
+static inline float kv_scale(device const char* q, device const half*, uint row, int g) {
+    return float(*(device const half*)(q + (row * 2 + (g >> 1)) * TURBO4_BLOCK));
+}
+static inline float kv_code(device const char* q, uint row, int d) {
+    const uint c = uchar(q[(row * 2 + (d >> 7)) * TURBO4_BLOCK + 2 + (d & 63)]);
+    return turbo4_centroids[(d & 64) ? c >> 4 : c & 15];
+}
+#else
+static inline float kv_scale(device const char*, device const half* s, uint row, int g) { return float(s[row * 4 + g]); }
+static inline float kv_code(device const char* q, uint row, int d) { return float(q[row * QD + d]); }
+#endif
 
 static inline float tg_sum256(float v, threadgroup float* part, ushort sg, ushort lane, ushort nsg) {
     v = simd_sum(v);
@@ -140,7 +234,9 @@ kernel void qsa_prep(device const float* qfull [[buffer(0)]], device const float
                      ushort sg [[simdgroup_index_in_threadgroup]], ushort lane [[thread_index_in_simdgroup]]) {
     threadgroup float part[8];
     threadgroup float row[256];
+#if !KV_TURBO4
     threadgroup float amax[8];
+#endif
     const int r = int(tg.x);
     if (r == QSA_KEYS_ROW) {
         // the indexer keys, every window token in order (only threadgroup (32, 0) works)
@@ -184,13 +280,21 @@ kernel void qsa_prep(device const float* qfull [[buffer(0)]], device const float
     }
     if (r < QH) {
         const float x = qfull[(t * QH + r) * 2 * QD + tid];
-        const float o = norm_rope(x, 0.0f, qn, row, part, tid, sg, lane, QD, a.eps, cs, absp, true, mt);
+        float o = norm_rope(x, 0.0f, qn, row, part, tid, sg, lane, QD, a.eps, cs, absp, true, mt);
+#if KV_TURBO4
+        o = turbo4_rotated(o, false, row, tid, sg, lane);
+#endif
         qcur[(t * QH + r) * QD + tid] = o;
     } else if (r < QH + 2 * QKV) {
         const bool isv = r >= QH + QKV;
         const int h = r - QH - (isv ? QKV : 0);
         float x = (isv ? vcur : kcur)[(t * QKV + h) * QD + tid];
         if (!isv) x = norm_rope(x, 0.0f, kn, row, part, tid, sg, lane, QD, a.eps, cs, absp, true, mt);
+        const uint rowi = cell * QKV + uint(h);
+#if KV_TURBO4
+        x = turbo4_rotated(x, false, row, tid, sg, lane);
+        turbo4_store(x, (isv ? vqr : kqr) + rowi * 2 * TURBO4_BLOCK, row, part, tid, sg, lane);
+#else
         // int8 with an fp16 scale per 64 values: groups = simdgroup pairs (64 threads)
         float m = simd_max(fabs(x));
         if (lane == 0) amax[sg] = m;
@@ -201,9 +305,9 @@ kernel void qsa_prep(device const float* qfull [[buffer(0)]], device const float
         const float sf = float(sh);
         int q = 0;
         if (sf > 0.0f) q = clamp(int(rint(x / sf)), -127, 127);
-        const uint rowi = cell * QKV + uint(h);
         (isv ? vqr : kqr)[rowi * QD + tid] = char(q);
         if ((tid & 63) == 0) (isv ? vscr : kscr)[rowi * 4 + g] = sh;
+#endif
     } else {
         const int h = r - QH - 2 * QKV;
         const float x = tid < ID ? iqraw[(t * IH + h) * ID + tid] : 0.0f;
@@ -363,10 +467,9 @@ kernel void qsa_attn(device const float* qcur [[buffer(0)]], device const char* 
     // scores: 12 x 64 dots of 256; simdgroup sg takes cells sg, sg + 8, ...; lanes split the 256 dims (8 each)
     for (int c = sg; c < nc; c += 8) {
         const uint rowi = uint(cid[c]) * QKV + uint(g);
-        device const char* kr = kq + rowi * QD;
         float kv[8];
-        const float scl = float(ksc[rowi * 4 + (lane >> 3)]);
-        for (int i = 0; i < 8; ++i) kv[i] = float(kr[lane * 8 + i]) * scl;
+        const float scl = kv_scale(kq, ksc, rowi, lane >> 3);
+        for (int i = 0; i < 8; ++i) kv[i] = kv_code(kq, rowi, lane * 8 + i) * scl;
         for (int h = 0; h < HPG; ++h) {
             float d = 0.0f;
             for (int i = 0; i < 8; ++i) d = fma(qs[h][lane * 8 + i], kv[i], d);
@@ -396,7 +499,7 @@ kernel void qsa_attn(device const float* qcur [[buffer(0)]], device const char* 
     for (int h = 0; h < HPG; ++h) acc[h] = 0.0f;
     for (int c = 0; c < nc; ++c) {
         const uint rowi = uint(cid[c]) * QKV + uint(g);
-        const float v = float(vq[rowi * QD + tid]) * float(vsc[rowi * 4 + (tid >> 6)]);
+        const float v = kv_code(vq, rowi, tid) * kv_scale(vq, vsc, rowi, tid >> 6);
         for (int h = 0; h < HPG; ++h) acc[h] = fma(s[h][c], v, acc[h]);
     }
     for (int h = 0; h < HPG; ++h) {
@@ -410,7 +513,8 @@ kernel void qsa_attn(device const float* qcur [[buffer(0)]], device const char* 
 kernel void qsa_merge(device const float* part [[buffer(0)]], device const float* qfull [[buffer(1)]],
                       device float* xp [[buffer(2)]], constant QsaArgs& a [[buffer(3)]],
                       device const uint* rinfo [[buffer(4), function_constant(qsa_rows)]],
-                      uint3 tg [[threadgroup_position_in_grid]], ushort tid [[thread_index_in_threadgroup]]) {
+                      uint3 tg [[threadgroup_position_in_grid]], ushort tid [[thread_index_in_threadgroup]],
+                      ushort sg [[simdgroup_index_in_threadgroup]], ushort lane [[thread_index_in_simdgroup]]) {
     threadgroup float msum[256];
     const int h = int(tg.x), t = int(tg.y);
     const int nchunks = (QBUDGET + QCH - 1) / QCH;
@@ -430,6 +534,9 @@ kernel void qsa_merge(device const float* part [[buffer(0)]], device const float
     // are NaN; a bare divide then writes a canonical qNaN into xp and from there into the residual stream.  Nothing
     // to attend to means zero, which is what the rest of the path assumes.  (L > 0 is false for NaN as well.)
     o = (L > 0.0f) ? o / L : 0.0f;
+#if KV_TURBO4
+    o = turbo4_rotated(o, true, msum, tid, sg, lane);
+#endif
     const float gate = qfull[(t * QH + h) * 2 * QD + QD + tid];
     const float y = o * (1.0f / (1.0f + exp(-gate)));
     // prepared planes (xprep layout) of the n = QH * QD vector

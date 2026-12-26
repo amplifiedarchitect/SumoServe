@@ -28,6 +28,9 @@ if '--die-always' in args:
     sys.stderr.write('sumoserve generate: something else is wrong\n')
     sys.stderr.flush()
     raise SystemExit(2)
+if '--room' in args:
+    room = [int(x) for x in Path(args[args.index('--room') + 1]).read_text().split()]
+    print('INFO expert_slots=1 expert_cache_mib=%d' % room[0 if '--mtp' in args else 1], flush=True)
 print('READY 4096 stop', flush=True)
 for line in sys.stdin:
     if line.startswith('QUIT'):
@@ -124,6 +127,57 @@ class AutoRetriesWithTheMtp(unittest.TestCase):
             SumoServeEngine(str(self.script), first, log=self.log, retry_args=[*self.mtp, "--die-short"])
         self.assertIn("expert cache: no room", str(caught.exception))
         self.assertEqual(len(self.started()), 1)
+
+    def card(self, with_layer, without, cache="auto", **kw):
+        """An engine whose card holds these MiB of weights with and without the draft layer."""
+        room = self.root / "room.txt"
+        room.write_text(f"{with_layer} {without}")
+        plain = ["--pack", "/p", "--starts", str(self.starts), "--room", str(room), "--expert-cache", cache]
+        engine = SumoServeEngine(str(self.script), [*plain, "--mtp", "/rt", "--spec", "3"], log=self.log, retry_vram_args=plain, **{"weights_floor_mib": 768, **kw})
+        self.addCleanup(engine.close)
+        return engine, room
+
+    def test_a_layer_that_leaves_no_room_for_the_weights_is_left_out(self):
+        engine, _ = self.card(100, 900)
+        self.assertEqual([("--mtp" in s) for s in self.started()], [True, False])
+        self.assertTrue(engine.alive())
+        self.assertEqual((engine.info["drafting"], engine.info["expert_cache_mib"]), ("off", 900))
+        self.assertEqual(engine.info["drafting_note"], "Drafting: off (the cards were short of memory)")
+
+    def test_nothing_changes_where_the_layer_and_the_weights_fit(self):
+        for mib in (768, 1054, 2130, 15000):
+            self.starts.unlink(missing_ok=True)
+            engine, _ = self.card(mib, mib + 800)
+            self.assertEqual((len(self.started()), engine.info["drafting"], engine.info["drafting_note"]), (1, "mtp", ""))
+
+    def test_a_number_of_experts_the_person_set_is_theirs(self):
+        self.assertEqual(self.card(100, 100, cache="64")[0].info["drafting"], "mtp")
+        self.assertEqual(len(self.started()), 1)
+
+    def test_without_the_rule_the_start_is_as_before(self):
+        self.assertEqual(self.card(100, 900, weights_floor_mib=0)[0].info["drafting"], "mtp")
+        self.assertEqual(len(self.started()), 1)
+
+    def test_a_model_that_loads_on_its_first_request_has_the_rule_and_tries_the_layer_again_after_an_unload(self):
+        engine, room = self.card(100, 900, lazy=True)
+        self.assertEqual(self.started(), [])
+        engine.restart(tries=1)
+        self.assertEqual((len(self.started()), engine.info["drafting"]), (2, "off"))
+        engine.restart(tries=1)                                  # the engine died: the start that worked, the reason still shown
+        self.assertEqual((len(self.started()), engine.info["drafting"]), (3, "off"))
+        self.assertIn("short of memory", engine.info["drafting_note"])
+        engine.unload()
+        room.write_text("2130 2950")                             # the other program is closed
+        engine.restart(tries=1)
+        self.assertEqual((len(self.started()), engine.info["drafting"], engine.info["drafting_note"]), (4, "mtp", ""))
+
+    def test_a_first_request_on_a_card_with_no_room_at_all_still_gets_the_model(self):
+        plain = ["--pack", "/p", "--starts", str(self.starts), "--die-short"]
+        engine = SumoServeEngine(str(self.script), [*plain, "--mtp", "/rt"], log=self.log, retry_vram_args=plain, lazy=True)
+        self.addCleanup(engine.close)
+        engine.restart(tries=1)
+        self.assertTrue(engine.alive())
+        self.assertEqual((len(self.started()), engine.info["drafting"]), (2, "off"))
 
     def test_the_same_arguments_are_not_a_retry(self):
         with self.assertRaises(EngineDied):

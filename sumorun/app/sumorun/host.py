@@ -11,11 +11,9 @@ import time
 import urllib.error
 import urllib.request
 
-from . import SERVICE, components, models, paths, runcfg, settings, setup_flow, updates
+from . import SERVICE, components, models, paths, runcfg, settings, setup_flow, switch, system, updates
 
 RESTART_CODE = 75
-NO_WINDOW = 0x08000000 if os.name == "nt" else 0
-NEW_GROUP = 0x00000200 if os.name == "nt" else 0
 
 
 def log(*a):
@@ -70,10 +68,7 @@ class Host:
               "model": self.health.get("model"), "loaded": self.health.get("loaded"),
               "max_context": self.health.get("max_context"), "at": time.time()}
         try:
-            paths.RUN_DIR.mkdir(parents=True, exist_ok=True)
-            tmp = paths.STATE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(st), encoding="utf-8")
-            os.replace(tmp, paths.STATE)
+            paths.put(paths.STATE, json.dumps(st))
         except OSError:
             pass
 
@@ -88,8 +83,8 @@ class Host:
         if os.environ.get("SUMORUN_NO_BROWSER") == "1":      # tests: nothing opens on anyone's screen
             return
         try:
-            os.startfile(u) if os.name == "nt" else __import__("webbrowser").open(u)
-        except OSError as e:
+            system.open_url(u)
+        except (OSError, subprocess.SubprocessError) as e:
             log("could not open the browser:", e)
 
     # ------------------------------------------------------------------ the loop
@@ -115,6 +110,14 @@ class Host:
         self.setup_server = None
         return not self.stopping
 
+    def _remove(self) -> None:
+        """Between two servers: the model in use was removed on the page; no engine holds its files now."""
+        try:
+            for got in switch.finish_removal():
+                log(f"removed {got['id']}: {got['files']} files, {got['freed_gb']} GB freed")
+        except OSError as e:
+            log("remove: not finished, tried again at the next start:", repr(e))
+
     def _components(self) -> None:
         """Between two servers: what was downloaded comes into use, and this app reads that server folder's families."""
         for what in components.apply() if updates.swaps() else ():
@@ -132,6 +135,7 @@ class Host:
     def _run(self, open_when_ready: bool):
         paths.ensure_data_dirs()
         updates.after_start()
+        self._remove()                             # a removal the last run did not finish
         self._components()
         load = True
         if not (setup_flow.ready() or setup_flow.later()):
@@ -153,6 +157,7 @@ class Host:
                 continue
             if rc == RESTART_CODE:
                 log("restart asked by the page")
+                self._remove()
                 self._components()
                 if not (setup_flow.ready() or setup_flow.later()):   # another model chosen, or a check asked: the setup page does it
                     self.setup = setup_flow.Setup()
@@ -249,7 +254,7 @@ class Host:
         out.write(f"\n==== {time.strftime('%Y-%m-%d %H:%M:%S')} start\n".encode())
         out.flush()
         self.proc = subprocess.Popen(cmd, cwd=paths.SERVER_DIR, env=env, stdin=subprocess.DEVNULL, stdout=out,
-                                     stderr=subprocess.STDOUT, creationflags=NO_WINDOW | NEW_GROUP)
+                                     stderr=subprocess.STDOUT, **system.CHILD)
         self.write_state()
         loaded_once = False
         t0 = time.time()
@@ -275,7 +280,7 @@ class Host:
             elif self.phase in ("starting", "restarting") and time.time() - t0 > 180:
                 log("the server did not respond within 3 minutes")
                 if components.on_trial("server"):
-                    self._kill(self.proc)
+                    system.end_tree(self.proc)
             time.sleep(1.0 if self.phase != "ready" else 5.0)
         out.close()
         rc = self.proc.returncode
@@ -290,10 +295,6 @@ class Host:
             http("POST", f"http://127.0.0.1:{self.port}/load", headers=hdr, timeout=5)
         except (OSError, ValueError) as e:            # the load runs on; /health tells when it is done
             log("load request:", repr(e))
-
-    @staticmethod
-    def _kill(p) -> None:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
 
     # ------------------------------------------------------------------ stop
     def stop(self, timeout: float = 45.0):
@@ -315,7 +316,7 @@ class Host:
                 p.wait(timeout)
             except subprocess.TimeoutExpired:
                 log("the server did not stop in time: ending its process tree")
-                self._kill(p)
+                system.end_tree(p)
                 try:
                     p.wait(15)
                 except subprocess.TimeoutExpired:

@@ -26,7 +26,7 @@ _PROBES: dict = {}
 
 NO_IMAGES_NOTE = ("Qwen4-35B-A3B: this engine does not read images yet (no images=1 in its --info --kv line), so it starts without the picture reader; "
                   "update SumoServe to get pictures")
-MISSING_MTP_NOTE = "the draft layer is not complete on this computer (a file is missing), so the model runs without drafting; turn Drafting to MTP to make it again"
+MISSING_MTP_NOTE = "the draft layer is not complete on this computer (a file is missing), so the model writes without it; Check files in Settings makes it again"
 MAC_NO_DRAFT_NOTE = "Drafting is not available for this build on a Mac yet; the model runs without it."
 MISSING_MMPROJ_NOTE = "the picture reader's file is missing, so the model runs without picture reading; turn Read pictures on to download it again"
 MISSING_REQUIRED_NOTE = "a prepared file ({}) is missing: the model cannot start until it is prepared again (Load the model from the Models page, or run `sumoserve install --model <build>`)"
@@ -226,8 +226,7 @@ def sycl_drafter_cfg(cfg: dict, announce: bool = True, exe: str | None = None) -
     if str(cfg.get("backend") or "").lower() != "sycl" or not is_qwen4(cfg) or draft_layer_off(cfg):
         return cfg
     from sumoserve_control import drafting, qwen4_family, qwen4_fit
-    name = cfg.get("model_name")
-    build = qwen4_family.build_of_model_name(name) or qwen4_family.build_of_file(qwen4_family.model_arg(cfg.get("args")))
+    build = qwen4_family.stated_build(cfg)
     if build is None:
         return cfg
     named = str(cfg.get("drafting") or "").strip().lower()
@@ -238,10 +237,10 @@ def sycl_drafter_cfg(cfg: dict, announce: bool = True, exe: str | None = None) -
         drafter = "dflash2" if named == "dflash2" else "mtp"
         if vram and qwen4_fit.sycl_drafter_unfit(build, vram / 1024.0, drafter):
             note = drafting.QWEN4_SYCL_NOFIT
-    elif drafting.qwen4_auto_plain("sycl", name or qwen4_family.model_key(build), vram):
+    elif drafting.qwen4_auto_plain("sycl", qwen4_family.model_key(build), vram):
         return {**cfg, "mtp": False, "drafting": "off", qwen4_family.MTP_MODE_KEY: "off"}      # Auto means plain here: no note (it is what Auto means), as drafting.intel_plain
     if not note and named == "dflash2" and is_sumoserve_build(cfg) and drafting.sycl_tier_df2_unflagged("sycl", _resolve_exe_path(exe, cfg), True):
-        if drafting.qwen4_auto_plain("sycl", name or qwen4_family.model_key(build), vram):
+        if drafting.qwen4_auto_plain("sycl", qwen4_family.model_key(build), vram):
             note = drafting.QWEN4_SYCL_TIER_DF2_PLAIN                               # Auto starts this build plain
         else:
             note = drafting.QWEN4_SYCL_TIER_DF2_MTP                                 # Auto starts it with the draft layer: the config is Auto's, no DFlash2 flag is written
@@ -278,6 +277,23 @@ def mtp_auto_asked(cfg: dict) -> bool:
     return str(cfg.get("drafting") or "").strip().lower() not in ("mtp", "dflash2")
 
 
+#: MiB of the model's own weights a card must still hold beside the draft layer (about 0.8 GiB).  Less than that and the layer costs more than it gives:
+#: a GTX 1070 Ti with 2 GB taken by other programs writes 2 tok/s with it and 17 without; from 0.8 GiB of weights on it is at least as fast.
+WEIGHTS_FLOOR_MIB = 768
+
+
+def weights_floor_mib(cfg: dict) -> int:
+    """What the engine must have left for weights to keep an Auto draft layer (server.SumoServeEngine); 0: no such rule for this config."""
+    return WEIGHTS_FLOOR_MIB if is_qwen4(cfg) and mtp_auto_asked(cfg) else 0
+
+
+def layer_crowds_weights(args, info: dict, floor_mib: int) -> bool:
+    """The engine is up with the draft layer and says it has less than `floor_mib` for weights.  Not where a person set the number of experts on the card."""
+    mib = (info or {}).get("expert_cache_mib")
+    auto = ("--expert-cache", "auto") in zip(args, args[1:])
+    return bool(floor_mib) and auto and "--mtp" in args and isinstance(mib, int) and mib < floor_mib
+
+
 def auto_plain_cfg(cfg: dict, announce: bool = True) -> dict:
     """NVIDIA and AMD (Control 0.1.82): Drafting Auto at the start is what `sumoserve drafting plan --mode auto` says (drafting.qwen4_auto_plain, qwen4_fit.mtp_auto_off_build): a .sumoserve tier whose experts do not
     all fit the card starts plain with the plan's line (QWEN4_PLAIN on CUDA, QWEN4_PLAIN_HIP on AMD).  Before, only setup applied the rule (it leaves the sidecar key out), so a run config written by an
@@ -286,8 +302,7 @@ def auto_plain_cfg(cfg: dict, announce: bool = True) -> dict:
     if be not in ("cuda", "hip") or not is_qwen4(cfg) or not mtp_auto_asked(cfg):
         return cfg
     from sumoserve_control import drafting, qwen4_family
-    name = cfg.get("model_name")
-    build = qwen4_family.build_of_model_name(name) or qwen4_family.build_of_file(qwen4_family.model_arg(cfg.get("args")))
+    build = qwen4_family.stated_build(cfg)
     if build is None:
         return cfg
     key = qwen4_family.model_key(build)
@@ -330,7 +345,7 @@ def extra_args(cfg: dict, base_args: list, exe: str | None = None, *, announce: 
         args = _without(args, ("--vision", "--vision-device", "--vision-max-pixels"))
         cfg = {**cfg, "vision": None}
     block = on_sumoserve and has_vision_block(cfg)                           # a valid reader (exe + mmproj) keeps the switch whatever the quant is called (Q8_0, a custom name); the engine's own answer below still decides
-    if "--vision" in args and ((not (main_conv or qwen4_family.vision_ready(qwen4_family.build_of_model_name(cfg.get("model_name")), be, **_route(renv))) and not block) or (info is not None and info.get("images") != "1")):          # a .sumoserve build: the engine takes no --vision yet (it would exit 2); an engine that cannot be asked (the Metal `sumoserve` has no --info: probe gives None) keeps it
+    if "--vision" in args and ((not (main_conv or qwen4_family.vision_ready(qwen4_family.stated_build(cfg, args), be, **_route(renv))) and not block) or (info is not None and info.get("images") != "1")):          # a .sumoserve build: the engine takes no --vision yet (it would exit 2); an engine that cannot be asked (the Metal `sumoserve` has no --info: probe gives None) keeps it
         args = _without(args, ("--vision", "--vision-device", "--vision-max-pixels"))
         if announce:
             print(f"[sumoserve] {NO_IMAGES_NOTE}", flush=True)
@@ -353,7 +368,10 @@ def extra_args(cfg: dict, base_args: list, exe: str | None = None, *, announce: 
         gone = qwen4_family.mtp_files_missing(mtp, gguf=qwen4_family.is_gguf_build(build), metal=metal or be == "metal", main=main_conv)       # the Metal engine reads mtp-q2_0.gguf beside the runtime folder; main-route tiers read <rt>/{dense.bin,dense.txt,experts.txt} + sumoserve_file
         if gone:                                                        # a derived file setup marked done is not there any more (deleted, cleaned, moved): the optional layer is left out, the model starts
             if announce:
-                print(f"[sumoserve] Qwen4-35B-A3B: {MAC_NO_DRAFT_NOTE if be == 'metal' else MISSING_MTP_NOTE}", flush=True)
+                from sumoserve_control import drafting
+                note = MAC_NO_DRAFT_NOTE if be == "metal" else MISSING_MTP_NOTE
+                drafting.remember_note(note)                            # the page says it too (/metrics drafting_note)
+                print(f"[sumoserve] Qwen4-35B-A3B: {note}", flush=True)
             mtp = None
             if any(f in args for f in ("--mtp", "--spec-min-p", "--batch-mtp")):
                 args = _without(args, ("--mtp", "--spec", "--spec-long-ctx", "--spec-min-p", "--batch-mtp")) + qwen4_family.GGUF_PLAIN_SPEC
@@ -378,6 +396,8 @@ def extra_args(cfg: dict, base_args: list, exe: str | None = None, *, announce: 
     if mtp and str(cfg.get(qwen4_family.MTP_MODE_KEY) or "auto").lower() != "off":
         if info is not None and str(info.get("mtp", "1")) == "0":
             if announce:
+                from sumoserve_control import drafting
+                drafting.remember_note(NO_MTP_NOTE)
                 print(f"[sumoserve] {NO_MTP_NOTE}", flush=True)
         else:
             gguf = qwen4_family.is_gguf_build(build)
@@ -667,7 +687,7 @@ def is_sumoserve_build(cfg: dict | None) -> bool:
     from sumoserve_control import qwen4_family
     if qwen4_family.is_main_converted_config(cfg):
         return False
-    build = qwen4_family.build_of_model_name(cfg.get("model_name")) or qwen4_family.build_of_file(qwen4_family.model_arg(cfg.get("args")))
+    build = qwen4_family.build_of_config(cfg)
     if build not in qwen4_family.BUILDS:
         return False
     par = _requested_parallel([str(a) for a in (cfg.get("args") or [])], cfg) or 1
@@ -688,7 +708,7 @@ def sumoserve_engine_args(cfg: dict, exe: str | None = None, *, announce: bool =
         for path in qwen4_family.required_files_missing(args):          # what the model cannot start without: said plainly (the engine would only say "cannot open")
             print(f"[sumoserve] Qwen4-35B-A3B: {MISSING_REQUIRED_NOTE.format(Path(path).name)}", flush=True)
     out, dropped, i = [], [], 0
-    build = qwen4_family.build_of_model_name(cfg.get("model_name")) or qwen4_family.build_of_file(qwen4_family.model_arg(args)) or qwen4_family.DEFAULT_BUILD
+    build = qwen4_family.build_of_config(cfg, args) or qwen4_family.DEFAULT_BUILD
     renv = qwen4_family.saved_route_env(cfg, args)                         # this start's own route (sumoserve-q4-lite), never the default rule of a fresh install
     wants_pictures = "--vision" in args
     pictures_ok = bool(wants_pictures and qwen4_family.vision_ready(build, cfg.get("backend"), **_route(renv)) and engine_reads_pictures(exe, cfg))
@@ -934,7 +954,7 @@ def engine_serves(cfg: dict, exe: str | None = None) -> bool:
     """THE readiness probe of the engine's server mode (`--serve`).  The GGUF build runs on the qwen4exp engine, which serves: True.  A .sumoserve build runs on the standalone sumoserve-q4-lite engine, which
     has no `--serve` yet: False, unless the table says it has (qwen4_family.SUMOSERVE_BUILD_FLAG_READY["serve"]) or the engine's own `--info` line says `serve=1`.  Never raises."""
     from sumoserve_control import qwen4_family
-    build = qwen4_family.build_of_model_name((cfg or {}).get("model_name"))
+    build = qwen4_family.build_of_config(cfg)
     if build is None:                                       # an unknown model (a custom file): the generic start decides
         return True
     if qwen4_family.is_gguf_build(build) or qwen4_family.is_main_converted_config(cfg) or not qwen4_family.uses_standalone_host(build, (cfg or {}).get("backend"), **_route(qwen4_family.saved_route_env(cfg))):         # the GGUF build, Mac tiers, and CUDA/HIP/SYCL main-route tiers run on `sumoserve`, which serves

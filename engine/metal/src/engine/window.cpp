@@ -5,7 +5,7 @@
 // The window is mac-kern's chain (metal/kernels, tests/token_chain.cpp) on the model GGUF itself: shard 1 is mmapped
 // and wrapped no-copy as one MTLBuffer, every weight is read where it lies (unified memory: no upload, no expert
 // cache), and one window is encoded as a dependency graph in one command buffer.  Its own state lives here (the GDN
-// recurrence and conv history, the int8 K/V and the indexer per QSA layer, the PLE history): the engine's
+// recurrence and conv history, the K/V (int8 or turbo4) and the indexer per QSA layer, the PLE history): the engine's
 // SessionState buffers are not used by it, except the PLE token window (ss.ple_prev) and table.
 //
 // First version (MAC-PLAN Phase 3 start): windows of one token (no MTP drafts yet: --mtp-max-t 1), greedy.  The PLE
@@ -41,6 +41,7 @@
 namespace sumoserve::gpu { void* host_view(const void* device_pointer); }
 #include "sumoserve/kernels/cpu/hadamard.hpp"
 #include "sumoserve/kernels/cpu/expert_layout.hpp"
+#include "sumoserve/kernels/kv_q4.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -512,6 +513,7 @@ private:
     mtl::Buffer sxm4_, sxmd_;
     void* sxm_map_ = nullptr;
     size_t sxm_len_ = 0;
+    size_t kv_b_ = 0, sc_b_ = 0;   // bytes of a QSA layer's K (or V) codes and of their scales (turbo4 has none: the buffer is a stub)
     size_t st_gst_ = 0, st_hist_ = 0, st_kq_ = 0, st_sc_ = 0, st_tail_ = 0, st_dead_ = 0, st_pooled_ = 0, st_ple_ = 0;   // bytes between sets
     // --vision: the slots' own M-RoPE tables side by side (set idx at idx * st_mrope_), so a batch row rotates by its own
     // slot's table (rinfo_ row word 3: its offset in ints); allocated with the slots, only when the table is set
@@ -927,7 +929,7 @@ bool Window::init(const sumoserve::core::ModelGeometry& g, sumoserve::core::Sess
         auto cc = [&](const MslLib& L) { return cx_->compile(L.files, L.prelude); };
         lib_ = cc(lib_core(metal_f16(), kq_down_prelude(f_)));
         lgdn_ = cc(lib_gdn());
-        lqsa_ = cc(lib_qsa());
+        lqsa_ = cc(lib_qsa(sumoserve::core::qsa_kv_turbo4()));
         lsmp_ = cc(lib_sample());
         lple_ = cc(lib_ple(engine_msl_dir()));
         if (sx_on_) lsx_ = cx_->compile({"sk_codes.metal", "q4m_moe.metal"}, "");
@@ -958,8 +960,11 @@ bool Window::init(const sumoserve::core::ModelGeometry& g, sumoserve::core::Sess
     bigs_ok_ = g_slot_cap > 0;
     const size_t NSET = 1 + (size_t) std::max(0, g_slot_cap);
     auto R256 = [](size_t b) { return (b + 255) / 256 * 256; };
-    st_gst_ = R256(GST_B); st_hist_ = R256(HIST_B); st_kq_ = R256((size_t) MAXC * G_QKV * G_QD);
-    st_sc_ = R256(2 * (size_t) MAXC * G_QKV * 4); st_tail_ = R256(TAIL_B); st_dead_ = R256(DEAD_B);
+    const bool turbo4 = sumoserve::core::qsa_kv_turbo4();
+    kv_b_ = (size_t) MAXC * G_QKV * (turbo4 ? (size_t) sumoserve::kernels::kv_turbo4_bytes_per_head(G_QD) : (size_t) G_QD);
+    sc_b_ = turbo4 ? 256 : 2 * (size_t) MAXC * G_QKV * 4;
+    st_gst_ = R256(GST_B); st_hist_ = R256(HIST_B); st_kq_ = R256(kv_b_);
+    st_sc_ = R256(sc_b_); st_tail_ = R256(TAIL_B); st_dead_ = R256(DEAD_B);
     st_pooled_ = R256(4 * (size_t) MB * G_ID); st_ple_ = R256(PLEH_B);
     // the set-0 view of a new buffer of `bytes` per set (or a plain buffer when there are no batch slots)
     auto SV = [&](std::vector<mtl::Buffer>& bigs, size_t bytes, size_t stride, size_t per = 1, size_t which = 0) {
@@ -1049,10 +1054,10 @@ bool Window::init(const sumoserve::core::ModelGeometry& g, sumoserve::core::Sess
             ghist_[0].push_back(SV(hbBig_, HIST_B, st_hist_, 2, 0));   // [set][parity]: the two parities side by side
             ghist_[1].push_back(SV(hbBig_, HIST_B, st_hist_, 2, 1));
         } else {
-            kq_.push_back(SV(kqBig_, (size_t) MAXC * G_QKV * G_QD, st_kq_));
-            vq_.push_back(SV(vqBig_, (size_t) MAXC * G_QKV * G_QD, st_kq_));
-            ksc_.push_back(SV(kscBig_, 2 * (size_t) MAXC * G_QKV * 4, st_sc_));
-            vsc_.push_back(SV(vscBig_, 2 * (size_t) MAXC * G_QKV * 4, st_sc_));
+            kq_.push_back(SV(kqBig_, kv_b_, st_kq_));
+            vq_.push_back(SV(vqBig_, kv_b_, st_kq_));
+            ksc_.push_back(SV(kscBig_, sc_b_, st_sc_));
+            vsc_.push_back(SV(vscBig_, sc_b_, st_sc_));
             tail_.push_back(SV(tailBig_, TAIL_B, st_tail_));
             dead_.push_back(SV(deadBig_, DEAD_B, st_dead_));
             pooled_.push_back(SV(pooledBig_, 4 * (size_t) MB * G_ID, st_pooled_));
@@ -1064,10 +1069,10 @@ bool Window::init(const sumoserve::core::ModelGeometry& g, sumoserve::core::Sess
         ghist_[1].push_back(SV(hbBig_, HIST_B, st_hist_, 2, 1));
     }
     for (int k = 0; k < loop_extra_qsa(); ++k) {
-        kq_.push_back(SV(kqBig_, (size_t) MAXC * G_QKV * G_QD, st_kq_));
-        vq_.push_back(SV(vqBig_, (size_t) MAXC * G_QKV * G_QD, st_kq_));
-        ksc_.push_back(SV(kscBig_, 2 * (size_t) MAXC * G_QKV * 4, st_sc_));
-        vsc_.push_back(SV(vscBig_, 2 * (size_t) MAXC * G_QKV * 4, st_sc_));
+        kq_.push_back(SV(kqBig_, kv_b_, st_kq_));
+        vq_.push_back(SV(vqBig_, kv_b_, st_kq_));
+        ksc_.push_back(SV(kscBig_, sc_b_, st_sc_));
+        vsc_.push_back(SV(vscBig_, sc_b_, st_sc_));
         tail_.push_back(SV(tailBig_, TAIL_B, st_tail_));
         dead_.push_back(SV(deadBig_, DEAD_B, st_dead_));
         pooled_.push_back(SV(pooledBig_, 4 * (size_t) MB * G_ID, st_pooled_));
@@ -2502,10 +2507,10 @@ void Window::alloc_set(SeqSet& o, bool real, int idx) {
             o.gh1.push_back(view_of(hbBig_[i], ((size_t) idx * 2 + 1) * st_hist_, HIST_B));
         }
         for (size_t j = 0; j < kq_.size(); ++j) {
-            o.kq.push_back(view_of(kqBig_[j], (size_t) idx * st_kq_, MAXC * G_QKV * G_QD));
-            o.vq.push_back(view_of(vqBig_[j], (size_t) idx * st_kq_, MAXC * G_QKV * G_QD));
-            o.ksc.push_back(view_of(kscBig_[j], (size_t) idx * st_sc_, 2 * MAXC * G_QKV * 4));
-            o.vsc.push_back(view_of(vscBig_[j], (size_t) idx * st_sc_, 2 * MAXC * G_QKV * 4));
+            o.kq.push_back(view_of(kqBig_[j], (size_t) idx * st_kq_, kv_b_));
+            o.vq.push_back(view_of(vqBig_[j], (size_t) idx * st_kq_, kv_b_));
+            o.ksc.push_back(view_of(kscBig_[j], (size_t) idx * st_sc_, sc_b_));
+            o.vsc.push_back(view_of(vscBig_[j], (size_t) idx * st_sc_, sc_b_));
             o.tail.push_back(view_of(tailBig_[j], (size_t) idx * st_tail_, TAIL_B));
             o.dead.push_back(view_of(deadBig_[j], (size_t) idx * st_dead_, DEAD_B));
             o.pooled.push_back(view_of(pooledBig_[j], (size_t) idx * st_pooled_, 4 * MB * G_ID));
@@ -2521,10 +2526,10 @@ void Window::alloc_set(SeqSet& o, bool real, int idx) {
         o.gh1.push_back(A(HIST_B));
     }
     for (size_t j = 0; j < kq_.size(); ++j) {
-        o.kq.push_back(A(MAXC * G_QKV * G_QD));
-        o.vq.push_back(A(MAXC * G_QKV * G_QD));
-        o.ksc.push_back(A(2 * MAXC * 2 * 4));
-        o.vsc.push_back(A(2 * MAXC * 2 * 4));
+        o.kq.push_back(A(kv_b_));
+        o.vq.push_back(A(kv_b_));
+        o.ksc.push_back(A(sc_b_));
+        o.vsc.push_back(A(sc_b_));
         o.tail.push_back(A(TAIL_B));
         o.dead.push_back(A(DEAD_B));
         o.pooled.push_back(A(4 * MB * G_ID));
@@ -2624,8 +2629,8 @@ bool Window::slot_copy(bool into_slot, int b, int64_t upto, bool kv_only, std::s
     }
     }
     for (size_t j = 0; j < kq_.size(); ++j) {
-        cp(kq_[j], o.kq[j], cells * G_QKV * G_QD);
-        cp(vq_[j], o.vq[j], cells * G_QKV * G_QD);
+        cp(kq_[j], o.kq[j], kv_b_ / (size_t) max_cells_ * cells);
+        cp(vq_[j], o.vq[j], kv_b_ / (size_t) max_cells_ * cells);
         cp(ksc_[j], o.ksc[j], cells * G_QKV * 8);
         cp(vsc_[j], o.vsc[j], cells * G_QKV * 8);
         cp(pooled_[j], o.pooled[j], ((cells + 3) / 4 + 2) * G_ID * 4);
@@ -2646,9 +2651,14 @@ static void bind_qsa(sumoserve::core::QsaState& st, const mtl::Buffer& kq, const
                      const mtl::Buffer& vsc, const mtl::Buffer* pooled, const mtl::Buffer* tail, const mtl::Buffer* dead,
                      int64_t cells) {
     const int64_t page = sumoserve::kernels::qsa_real_shapes().page_size;
-    st.kv_int8 = true; st.kv_q4 = false; st.kv_hybrid = false; st.kv_rot = false;
-    st.k_q = (int8_t*) kq.ptr; st.v_q = (int8_t*) vq.ptr;
-    st.k_scale = (uint16_t*) ksc.ptr; st.v_scale = (uint16_t*) vsc.ptr;
+    st.kv_turbo4 = st.kv_rot = sumoserve::core::qsa_kv_turbo4();
+    st.kv_int8 = !st.kv_turbo4; st.kv_q4 = false; st.kv_hybrid = false;
+    if (st.kv_turbo4) {
+        st.k_q4 = (uint8_t*) kq.ptr; st.v_q4 = (uint8_t*) vq.ptr;
+    } else {
+        st.k_q = (int8_t*) kq.ptr; st.v_q = (int8_t*) vq.ptr;
+        st.k_scale = (uint16_t*) ksc.ptr; st.v_scale = (uint16_t*) vsc.ptr;
+    }
     st.k_pool = nullptr; st.v_pool = nullptr;
     st.kv_mode = 0;
     st.n_pages = cells / page; st.n_slots = st.n_pages;
@@ -2891,8 +2901,8 @@ bool Window::mtp_load(const std::string& gguf_path, int max_t, std::string& err)
         return x;
     };
     XEn_ = act(N); XHn_ = act(N);
-    mkq_.push_back(A((size_t) MAXC * G_QKV * G_QD)); mvq_.push_back(A((size_t) MAXC * G_QKV * G_QD));
-    mksc_.push_back(A(2 * (size_t) MAXC * G_QKV * 4)); mvsc_.push_back(A(2 * (size_t) MAXC * G_QKV * 4));
+    mkq_.push_back(A(kv_b_)); mvq_.push_back(A(kv_b_));
+    mksc_.push_back(A(sc_b_)); mvsc_.push_back(A(sc_b_));
     mtail_.push_back(A(TAIL_B)); mdead_.push_back(A(DEAD_B)); mpooled_.push_back(A(4 * (size_t) MB * G_ID));
     {
         std::string vp;
@@ -3417,7 +3427,7 @@ bool Window::prompt_gemm_init(std::string& err) {
         auto cc = [&](const MslLib& L) { return cx_->compile(L.files, L.prelude); };
         p.lib = cc(lib_prompt(kq_down_prelude(f_)));
         p.lgdn = cc(lib_prompt_gdn());
-        p.lqsa = cc(lib_prompt_qsa());
+        p.lqsa = cc(lib_prompt_qsa(sumoserve::core::qsa_kv_turbo4()));
     }
     p.k4 = ::coop_k4(*cx_);
     const char* eg = std::getenv("SUMOSERVE_METAL_PROMPT_EXPERTS");   // v2 | v3 (default: v3 with the M5's layout)

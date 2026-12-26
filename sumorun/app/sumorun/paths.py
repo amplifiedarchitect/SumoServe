@@ -1,7 +1,8 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """Where SumoServe's files are.
 
-Install folder (APP_DIR), read-only after install:
+Install folder (APP_DIR), read-only after install, on Windows (macOS: SumoServe.app/Contents/Resources, with the app in
+Contents/MacOS; macOS and Linux: runtime/bin/, no .exe, and one engine folder):
     SumoServe.exe        the app (starts or opens SumoServe; hosts the tray icon)
     runtime\\           Python (python.exe, sumoserve-server.exe = the server's copy of python.exe)
     app\\sumorun\\      this package
@@ -14,6 +15,8 @@ and prepared\\ (the installer can put those elsewhere). SUMORUN_APP_DIR / SUMORU
 """
 import os
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 
@@ -34,6 +37,10 @@ def _app_dir() -> Path:
 def _data_dir() -> Path:
     if os.environ.get("SUMORUN_DATA_DIR"):
         return Path(os.environ["SUMORUN_DATA_DIR"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "SumoServe"
+    if os.name != "nt":
+        return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "SumoServe"
     base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"))
     new, old = base / "SumoServe", base / "Sumo Run"
     # an install under the old name keeps its folder: its settings hold absolute model paths inside it
@@ -42,8 +49,10 @@ def _data_dir() -> Path:
     return new
 
 
+EXE = ".exe" if os.name == "nt" else ""
 APP_DIR = _app_dir()
 DATA_DIR = _data_dir()
+LAUNCHER = APP_DIR.parent / "MacOS" / "SumoServe" if sys.platform == "darwin" else APP_DIR / f"SumoServe{EXE}"
 RUNTIME = APP_DIR / "runtime"
 INSTALLED_SERVER = APP_DIR / "server"
 # the server folder in use: a component's (components.py) or the installed one; the app sets it, the server is told
@@ -57,12 +66,12 @@ LOGS = DATA_DIR / "logs"
 RUN_CONFIG = RUN_DIR / "engine.json"
 STATE = RUN_DIR / "state.json"              # the host's live state (pid, port, phase) for the tray and the page
 
-PYTHON = RUNTIME / "python.exe"
-SERVER_EXE = RUNTIME / "sumoserve-server.exe"     # a copy of python.exe, so Task Manager names the server
-ENGINE_EXE = ENGINE_DIR / "sumoserve-engine.exe"
+PYTHON = RUNTIME / "python.exe" if os.name == "nt" else RUNTIME / "bin" / "python3"
+SERVER_EXE = PYTHON.with_name(f"sumoserve-server{EXE}")     # a copy of Python, so Task Manager names the server
+ENGINE_EXE = ENGINE_DIR / f"sumoserve-engine{EXE}"
 ENGINE12_DIR = APP_DIR / "engine-cuda12"          # older cards (hardware.engine_for)
-ENGINE12_EXE = ENGINE12_DIR / "sumoserve-engine.exe"
-VISION_EXE = ENGINE_DIR / "sumoserve-vision.exe"
+ENGINE12_EXE = ENGINE12_DIR / f"sumoserve-engine{EXE}"
+VISION_EXE = ENGINE_DIR / f"sumoserve-vision{EXE}"
 ICON_ICO = ASSETS / "sumo-run.ico"
 TRAY_PNG = ASSETS / "sumo-run-tray.png"
 
@@ -74,3 +83,28 @@ def server_python() -> Path:
 def ensure_data_dirs() -> None:
     for d in (DATA_DIR, RUN_DIR, LOGS):
         d.mkdir(parents=True, exist_ok=True)
+
+
+def steady(act, seconds: float = 5.0):
+    """act(), tried again for a few seconds: Windows refuses a file that another program has open at that moment."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return act()
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.05)
+
+
+def put(dest: Path, data: str | bytes) -> None:
+    """Write a file whole: a reader sees the old one or the new one, and a write that fails leaves the old one."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=dest.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data.encode("utf-8") if isinstance(data, str) else data)
+        steady(lambda: os.replace(tmp, dest))
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
