@@ -82,6 +82,9 @@ class Checkpoint:
     not thread-safe, unlike the memmap it replaces.  Each shard is read as three ascending streams
     (exceptions, weights, CSF-fixed) walked expert-ascending."""
 
+    def path(self, name):
+        return self.dir / name
+
     def __init__(self, folder, partial_ok=False):
         self.dir = pathlib.Path(folder)
         index = self.dir / "model.safetensors.index.json"
@@ -95,7 +98,7 @@ class Checkpoint:
         self.meta: dict[str, tuple[str, str, list[int], int, int]] = {}
         self._fh: dict[str, "object"] = {}
         for fn in files:
-            path = self.dir / fn
+            path = self.path(fn)
             if not path.exists() and partial_ok:
                 continue                                  # a subset of the shards (the MTP head is in two)
             with open(path, "rb") as f:
@@ -119,7 +122,7 @@ class Checkpoint:
         fn, _, _, a, b = self.meta[name]
         f = self._fh.get(fn)
         if f is None:
-            f = self._fh[fn] = open(self.dir / fn, "rb")
+            f = self._fh[fn] = open(self.path(fn), "rb")
         buf = np.empty(b - a, dtype=np.uint8)
         f.seek(a)
         if f.readinto(buf) != b - a:
@@ -518,8 +521,9 @@ class _VGguf:
     data_start = 0
 
 
-def experts_from_checkpoint(model, ck: Checkpoint, n_layers: int = 48, n_exp: int = 512):
-    """Give an iq_pack.Model of the dense-only GGUF the routed experts of the checkpoint as virtual tensors."""
+def experts_from_checkpoint(model, ck: Checkpoint, n_layers: int = 48, n_exp: int = 512, embd: int = 2560, ff: int = 640):
+    """Give an iq_pack.Model of the dense-only GGUF the routed experts of the checkpoint as virtual tensors.
+    The block scales are NVIDIA's CSF streams or ModelOpt's plain E4M3 matrix (`.weight_scale`)."""
     from _paths import gguf_lib
     Q = gguf_lib().GGMLQuantizationType
     src = next(iter(model.where.values()))[3]
@@ -533,14 +537,17 @@ def experts_from_checkpoint(model, ck: Checkpoint, n_layers: int = 48, n_exp: in
             rows = []
             for e in range(n_exp):
                 b = base % (l, e, role)
-                dec = csf_decode(np.asarray(ck.array(b + "weight_scale" + CSF_FIXED, np.uint8)),
-                                 np.asarray(ck.array(b + "weight_scale" + CSF_EXC, np.uint32)))
+                if b + "weight_scale" in ck:
+                    dec = np.asarray(ck.array(b + "weight_scale", np.uint8))
+                else:
+                    dec = csf_decode(np.asarray(ck.array(b + "weight_scale" + CSF_FIXED, np.uint8)),
+                                     np.asarray(ck.array(b + "weight_scale" + CSF_EXC, np.uint32)))
                 rows.append(nvfp4_blocks(np.asarray(ck.array(b + "weight", np.uint8)), dec).reshape(-1))
             cache[key] = (np.stack(rows),)
         return cache[key]
 
     # shapes in ggml order (ne0 = K, ne1 = rows, ne2 = experts)
-    geo = {"gate": (2560, 640), "up": (2560, 640), "down": (640, 2560)}
+    geo = {"gate": (embd, ff), "up": (embd, ff), "down": (ff, embd)}
 
     class _Mem(_VGguf):                       # a tiny tensor held in memory: iq_pack reads it like any dense one
         pass

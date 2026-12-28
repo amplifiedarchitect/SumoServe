@@ -75,6 +75,10 @@ def end_tree(process: subprocess.Popen) -> None:
         pass
 
 
+def server_env() -> dict:
+    return {}
+
+
 def store_build() -> bool:
     return False
 

@@ -21,6 +21,7 @@ alone, with those tensors apart.  This tool writes one GGUF that is exactly that
     values (IQ1_S: per 32) and the fp16 block scale spread over the top nibbles of its four scale words.  So each
     50-byte IQ1_S block maps to one 56-byte IQ1_M block that repeats its scale and sign (iq1s_to_iq1m).  Without the
     flag every tensor is copied as before, and the tool prints a one-line note when it copied routed IQ1_S experts.
+  * with `--without-experts` the routed experts are left out: the dense layers alone, for the NVFP4 build.
 
     python tools/qwen4_split_gguf.py --gguf model-00001-of-00002.gguf --out model-trunk40.gguf
 
@@ -132,6 +133,8 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--iq1s-as-iq1m", action="store_true",
                     help="write IQ1_S routed-expert tensors as IQ1_M with the same values (for engine builds without IQ1_S expert kernels)")
+    ap.add_argument("--without-experts", action="store_true",
+                    help="leave the routed-expert tensors out (tools/qwen4_nvfp4_pack.py takes them from an NVFP4 checkpoint)")
     a = ap.parse_args()
     src = Path(a.gguf)
     r = gguf.GGUFReader(str(src))
@@ -170,6 +173,8 @@ def main() -> int:
 
     for t in r.tensors:
         if t.name.startswith(drop_prefix) or t.name == "per_layer_token_embd.weight":
+            continue
+        if a.without_experts and ROUTED_EXPERTS.match(t.name):
             continue
         data = t.data
         if t.name in splits:

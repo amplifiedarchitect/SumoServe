@@ -6,7 +6,7 @@ import os
 import shlex
 from types import SimpleNamespace
 
-from . import components, compression, hardware, models, paths, settings, setup_flow
+from . import components, compression, drafter, hardware, models, paths, settings, setup_flow
 
 
 def build(vals: dict | None = None, setup: dict | None = None) -> tuple[dict, list, dict]:
@@ -40,7 +40,10 @@ def _config(vals: dict, setup: dict) -> dict:
     cfg = {
         "exe": str(exe), "args": run["args"], "cwd": str(paths.SERVER_DIR), "tokenizer": run["tokenizer"],
         "model_name": run["model_name"], **run["config"],
-        "log": str(paths.LOGS / "engine.log"), "lib_dirs": [str(components.libraries(kind))], "drafting": "off",
+        "log": str(paths.LOGS / "engine.log"), "lib_dirs": [str(components.libraries(kind))],
+        # "off": no DFlash 2; the draft layer has its own keys (families/qwen4.py). Never "mtp": false, which removes every drafter
+        "drafting": "off", **({"drafting": "dflash2", "draft_data_dir": str(drafter.HOME)}
+                              if vals.get("drafting") == "dflash2" and not drafter.problem(setup) else {}),
         "open_browser": False, "lazy_load": True,
         "fit_max_tokens": bool(vals["fit_max_tokens"]),
         "engine_silence_s": int(vals["engine_silence_s"]),
@@ -106,5 +109,7 @@ def write() -> tuple[list, dict]:
     paths.ensure_data_dirs()
     paths.put(paths.RUN_CONFIG, json.dumps(cfg, indent=1))
     # what this start used: the page compares it with the saved settings to show a pending restart
-    (paths.RUN_DIR / "running.json").write_text(json.dumps(settings.load()["values"], indent=1), encoding="utf-8")
+    st = settings.load()
+    used = {**st["values"], "drafting": drafter.used(st["values"]["drafting"], st["setup"])}
+    (paths.RUN_DIR / "running.json").write_text(json.dumps(used, indent=1), encoding="utf-8")
     return argv, env

@@ -7,13 +7,37 @@ Made by [Amplified Architect](https://amplifiedarchitect.com/sumo/serve).
 
 ## Installation
 
+### Windows
+
 1. Download **`SumoServe-Setup-<version>.exe`** from [Releases](../../releases/latest). It's the only file you need.
 2. Run it. The setup downloads the engine for your graphics card (about 0.5 GB) automatically.
 3. Select a model. SumoServe downloads it from Hugging Face and prepares it. This is required once per model.
 
-**System requirements:**
+### Linux (Ubuntu, Debian)
 
-- Windows 10 or 11, 64-bit
+```sh
+curl -fsSL https://amplifiedarchitect.com/sumo/linux/sumo-archive-keyring.gpg \
+  | sudo tee /usr/share/keyrings/sumo-archive-keyring.gpg > /dev/null
+sudo curl -fsSL -o /etc/apt/sources.list.d/sumo.sources https://amplifiedarchitect.com/sumo/linux/sumo.sources
+sudo apt update && sudo apt install sumoserve
+```
+
+Open SumoServe from the menu, or run `sumoserve`. Updates come through apt. The package is also in
+[Releases](../../releases/latest): `sudo apt install ./SumoServe-<version>-amd64.deb`.
+
+On a server without a desktop, run it as a service that starts with the machine:
+
+```sh
+systemctl --user enable --now sumoserve
+sudo loginctl enable-linger $USER
+```
+
+Its page is at `http://127.0.0.1:8790` on the server. To open it from your own computer, run
+`ssh -L 8790:127.0.0.1:8790 you@your-server` there and go to the same address.
+
+### System requirements
+
+- Windows 10 or 11, 64-bit; or Ubuntu 22.04, Debian 12 or newer, 64-bit, with NVIDIA's driver 580 or newer
 - an NVIDIA graphics card from the GeForce GTX 10 series or newer, with at least 8 GB of graphics memory
 - at least 16 GB of PC memory
 - disk space for the model you select (the list in SumoServe shows each model's size)
@@ -21,7 +45,7 @@ Made by [Amplified Architect](https://amplifiedarchitect.com/sumo/serve).
 ## Models
 
 SumoServe does not include a model: you select one, and it downloads from its publisher's page on Hugging Face.
-Every model in the list has been tested on SumoServe. Every one can read pictures and use tools. The current list is
+Every model in the list has been tested on SumoServe, except the ones marked Beta. Every one can read pictures and use tools. The current list is
 on [the SumoServe page](https://amplifiedarchitect.com/sumo/serve) and in
 [`sumorun/app/sumorun/catalog.json`](sumorun/app/sumorun/catalog.json).
 
@@ -30,6 +54,7 @@ on [the SumoServe page](https://amplifiedarchitect.com/sumo/serve) and in
 | File | Source | Verification |
 |---|---|---|
 | The setup, about 26 MB | this repository's [Releases](../../releases/latest) | you can compare its SHA-256 with the release notes |
+| The Linux package, 1.3 GB, with both engines in it | apt, or this repository's [Releases](../../releases/latest) | apt checks its signature; its SHA-256 is in the release notes |
 | One engine archive for your card, 0.5 to 0.6 GB | [SumoComponents](https://github.com/amplifiedarchitect/SumoComponents/releases), through `amplifiedarchitect.com/sumo/serve/download/` | its SHA-256, written into the setup: a file that doesn't match is refused |
 | The model's files | the model's page on Hugging Face | the SHA-256 of every file |
 

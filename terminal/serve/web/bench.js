@@ -215,7 +215,7 @@ const SumoBench = (() => {
   function paintNow() {
     const snap = snapshot(), s = (k) => (snap.settings.find((x) => x.key === k) || {}).text || "–";
     $("sb-facts").innerHTML = [["Model", [snap.model.title, snap.model.build].filter(Boolean).join(" · ") || "–"],
-      ["Context", s("context_length")], ["Compression", s("compression")], ["Draft layer", s("mtp")],
+      ["Context", s("context_length")], ["Compression", s("compression")], ["Drafting", s("drafting")],
       ["Read pictures", s("vision")]].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>`).join("");
   }
   const TILES = [

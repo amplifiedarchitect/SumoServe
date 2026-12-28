@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SumoServe
+Comment=Your own private AI, on your PC
+Exec=/opt/sumoserve/SumoServe
+Icon=sumoserve
+Terminal=false
+Categories=Utility;
+StartupNotify=false

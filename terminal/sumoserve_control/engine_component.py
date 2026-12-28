@@ -616,6 +616,8 @@ def detect_backend(environ=None) -> tuple[str | None, str]:
             continue                                  # the adapters list no card of this make: a tool that answers is a leftover
         tool = nvidia_smi_path() if command[0] == "nvidia-smi" else shutil.which(command[0])
         if not tool:
+            if backend == "cuda" and _nvml_query("name"):
+                return backend, "NVML"
             continue
         try:
             done = subprocess.run([tool, *command[1:]], capture_output=True, timeout=8, text=True, errors="replace",
@@ -1073,10 +1075,41 @@ def nvidia_smi_path() -> str | None:
     return _driver_store_smi() if os.name == "nt" else None
 
 
+def _nvml_query(field_name: str) -> list[str]:
+    """The same answer from NVIDIA's NVML library, one line per card. Every driver installs it; nvidia-smi can be a package of its own."""
+    import ctypes
+    try:
+        lib = ctypes.CDLL("nvml.dll" if os.name == "nt" else "libnvidia-ml.so.1")
+        if lib.nvmlInit_v2() != 0:
+            return []
+    except (OSError, AttributeError):
+        return []
+    try:
+        count, found = ctypes.c_uint(0), []
+        if lib.nvmlDeviceGetCount_v2(ctypes.byref(count)) != 0:
+            return []
+        for i in range(count.value):
+            card, text = ctypes.c_void_p(), ctypes.create_string_buffer(96)
+            major, minor = ctypes.c_int(0), ctypes.c_int(0)
+            if lib.nvmlDeviceGetHandleByIndex_v2(i, ctypes.byref(card)) != 0:
+                continue
+            if field_name == "compute_cap":
+                if lib.nvmlDeviceGetCudaComputeCapability(card, ctypes.byref(major), ctypes.byref(minor)) == 0:
+                    found.append(f"{major.value}.{minor.value}")
+            elif field_name == "driver_version":
+                if lib.nvmlSystemGetDriverVersion(text, 96) == 0:
+                    found.append(text.value.decode(errors="replace"))
+            elif field_name == "name" and lib.nvmlDeviceGetName(card, text, 96) == 0:
+                found.append(text.value.decode(errors="replace"))
+        return found
+    finally:
+        lib.nvmlShutdown()
+
+
 def _smi_query_now(field_name: str) -> list[str]:
     tool = nvidia_smi_path()
     if not tool:
-        return []
+        return _nvml_query(field_name)
     try:
         done = subprocess.run([tool, f"--query-gpu={field_name}", "--format=csv,noheader"], capture_output=True,
                               timeout=8, text=True, errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

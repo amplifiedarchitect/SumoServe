@@ -58,12 +58,17 @@ const SumoServe = (() => {
     if (lastM) metrics(lastM);
     if (window.SumoBench) SumoBench.now();   // opened on #bench, the tab was painted before this answer came
     if (st && st.download && st.download.state === "downloading") pollDownload();
+    if (st && st.drafter && st.drafter.job.state === "downloading") pollDrafter();
     if (st) showUpdates(st.updates);
   }
 
   // ------------------------------------------------------------------ the ⓘ tips
   const tip = $("sr-tip");
   function tipHtml(key) {
+    if (key.startsWith("model:")) {              // what to know about one model of the list
+      const m = ((st && st.models) || []).find((x) => x.id === key.slice(6));
+      return ((m && m.known_issues) || []).map((x) => `<div>${esc(x)}</div>`).join("");
+    }
     if (key === "compression" && st) {
       const ctx = Number(currentVal("context_length"));
       const rows = st.compression.levels.map((l) => {
@@ -227,10 +232,11 @@ const SumoServe = (() => {
     // since start, this PC
     const since = totals.since ? Math.max(0, Date.now() / 1000 - totals.since) : null;
     $("sr-since").textContent = since == null ? "" : since < 3600 ? `${fmt(since / 60)} min` : `${fmt(since / 3600, 1)} h`;
-    // the setting is on and the model started without the layer: say so, with the server's reason
-    const noDraft = loaded && run.mtp && eng.drafting === "off" ? String(eng.drafting_note || "").replace(/^Drafting: off \((.*?)\.?\)$/, "$1") : "";
-    $("sr-draft-off").hidden = !noDraft;
-    $("sr-draft-off").textContent = noDraft ? `Draft layer off: ${noDraft}.` : "";
+    // the model started with another drafter than the setting's, or with none: say so, with the server's reason
+    const other = loaded && run.drafting && run.drafting !== "off" && eng.drafting && eng.drafting !== run.drafting;
+    const whyNot = other ? String(eng.drafting_note || "").replace(/^Drafting: \S+ \((.*?)\.?\)$/, "$1").replace(/DFlash2/g, "DFlash 2") : "";
+    $("sr-draft-off").hidden = !other;
+    $("sr-draft-off").textContent = other ? `Drafting: ${drafterName(eng.drafting)}${whyNot ? `. ${whyNot[0].toUpperCase()}${whyNot.slice(1)}` : ""}.` : "";
     const drafts = totals.drafts_offered ? `${fmt((100 * totals.drafts_accepted) / totals.drafts_offered)}%` : "–";
     $("sr-totals").innerHTML = [
       ["Requests", fmt(totals.requests || 0)], ["Prompt tokens", kfmt(totals.prompt_tokens || 0)],
@@ -409,6 +415,55 @@ const SumoServe = (() => {
     const lim = (s.min != null ? ` min="${s.min}"` : "") + (s.max != null ? ` max="${s.max}"` : "") + (s.kind === "int" ? ' step="1"' : s.kind === "number" ? ' step="any"' : "");
     return `<input class="st-input" id="${id}" type="${type}"${lim} value="${v == null ? "" : esc(v)}" placeholder="${esc(s.placeholder || "")}" spellcheck="false">`;
   }
+  // DFlash 2 under the Drafting setting: its download with progress and Cancel, or why MTP is used
+  const drafterName = (k) => ({mtp: "MTP", dflash2: "DFlash 2", off: "off"}[k] || k);
+  function drafterHtml() {
+    const d = (st && st.drafter) || {}, j = d.job || {};
+    const btn = (act, text) => `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-drafter="${act}">${text}</button>`;
+    if (j.state === "downloading") return `<div class="sr-model-line"><div class="sr-drafter__bar"><div class="st-progress"><div class="st-progress__bar" id="sr-df-bar" style="width:${pctOf(j.done, j.total)}%"></div></div>
+      <p class="sr-note" id="sr-df-text">${esc(drafterText(j))}</p></div>${btn("cancel", "Cancel")}</div>`;
+    const chosen = (draft.drafting !== undefined ? draft.drafting : (st || {values: {}}).values.drafting) === "dflash2";
+    if (!chosen) return "";
+    const about = `<p class="sr-note">Faster for code and JSON, slightly slower for chat.${d.offered && !d.ready ? " It downloads once (0.79 GB)." : ""}</p>`;
+    if (!d.note || draft.drafting !== undefined) return about;
+    return `${about}<div class="sr-model-line"><p class="sr-note">${esc(d.note)}</p>${d.offered ? btn("download", j.state === "failed" ? "Try again" : "Download") : ""}</div>`;
+  }
+  const drafterText = (j) => `${j.checking != null ? "Checking and preparing DFlash 2" : dlText(j).replace(/ [\d.,]+ of [\d.,]+ GB/, ` DFlash 2 · ${fmt((j.done || 0) / 1e6)} of ${fmt((j.total || 0) / 1e6)} MB`)}. MTP is used until it is ready.`;
+  function refreshDrafter() { const box = $("sr-drafter"); if (box) box.innerHTML = drafterHtml(); }
+  let drafterPolling = false;
+  async function pollDrafter() {
+    if (drafterPolling) return;
+    drafterPolling = true;
+    try {
+      for (;;) {
+        await wait(1000);
+        let j;
+        try { j = (await api("sumorun/download")).drafter || {}; } catch (e) { continue; }
+        if (st && st.drafter) st.drafter.job = j;
+        if (j.state === "downloading") {
+          const bar = $("sr-df-bar"), txt = $("sr-df-text");
+          if (bar) { bar.style.width = `${pctOf(j.done, j.total)}%`; txt.textContent = drafterText(j); } else refreshDrafter();
+          continue;
+        }
+        await loadState();
+        refreshDrafter();
+        if (j.state !== "done") $("sr-foot-msg").textContent = "";
+        if (j.state === "failed") toast("error", "DFlash 2 could not be downloaded", `${String(j.error).replace(/\.$/, "")}. MTP is used.`, 9000);
+        if (j.state !== "done" || !st || st.values.drafting !== "dflash2") return;
+        while (["reading", "generating"].includes(((lastM || {}).live || {}).state)) await wait(1000);      // an answer is never cut off
+        if (!restarting && st.pending_restart.length) { openDrawer(false); restart(true); }
+        return;
+      }
+    } finally { drafterPolling = false; }
+  }
+  async function drafterAction(act) {
+    try {
+      const r = await api(`sumorun/drafter/${act}`, {});
+      if (st && st.drafter) st.drafter.job = r.drafter;
+    } catch (e) { toast("error", act === "cancel" ? "Cancel failed" : "Download failed", e.message, 7000); return; }
+    refreshDrafter();
+    pollDrafter();
+  }
   // The model picker: a dropdown like Context length, one title per model family and each build's numbers
   // inline under it, holding the models on this PC (prepared, or all files found); under it, every model, a row each,
   // with Installed Yes/No and Download (its tip: the Hugging Face address of each file it downloads). Download runs in
@@ -431,14 +486,17 @@ const SumoServe = (() => {
       return fams.sort((a, b) => mem(a.list[0]) - mem(b.list[0]));
     };
     const here = all.filter((m) => m.current || m.prepared || m.on_disk);
-    const opt = (m) => `<option value="${esc(m.id)}"${m.current ? " selected" : ""}>${esc(m.build_title || m.build)} · card ${gib(m.card_gib, 0)} · memory ${gib(mem(m), 0)}${m.uncensored ? " · uncensored" : ""}${m.current ? " · running" : m.prepared ? "" : " · prepares first"}</option>`;
+    const opt = (m) => `<option value="${esc(m.id)}"${m.current ? " selected" : ""}>${esc(m.build_title || m.build)} · card ${gib(m.card_gib, 0)} · memory ${gib(mem(m), 0)}${m.uncensored ? " · uncensored" : ""}${m.beta ? " · beta" : ""}${m.current ? " · running" : m.prepared ? "" : " · prepares first"}</option>`;
     const group = (f) => `<optgroup label="${esc([famName(f.head), famInfo(f.head)].filter(Boolean).join(" · "))}">${f.list.map(opt).join("")}</optgroup>`;
     const dl = (st && st.download) || {}, busy = dl.state === "downloading";
     const row = (m) => {
       const inst = here.includes(m), mine = busy && dl.id === m.id;
-      const btn = inst ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-remove="${esc(m.id)}"${busy ? " disabled" : ""}>Remove</button>` : mine ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-cancel="1">Cancel</button>`
+      const btn = inst ? `<button class="st-btn st-btn--danger sr-model-btn" type="button" data-remove="${esc(m.id)}"${busy ? " disabled" : ""}>Remove</button>` : mine ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-cancel="1">Cancel</button>`
         : `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-download="${esc(m.id)}"${busy ? " disabled" : ""} title="${esc((m.urls || []).join("\n"))}">Download</button>`;
-      return `<tr><td>${esc(m.build_title || m.build)}</td><td>${gib(m.card_gib, 0)}</td><td>${gib(mem(m), 0)}</td><td>${gib(inst ? m.download_gb : m.need_gb ?? m.download_gb)}</td>
+      const [, build, from] = /^(.*?)(\s*\([^()]*\))?$/.exec(m.build_title || m.build);
+      const info = (m.known_issues || []).length ? infoBtn(`model:${m.id}`, m.build_title || m.build) : "";
+      const tied = (t) => info ? esc(t).replace(/\S+$/, (w) => `<span class="sr-tied">${w}${m.beta ? `<span class="sr-tag">Beta</span>` : ""}${info}</span>`) : esc(t);      // the i stays on the last word's line
+      return `<tr class="sr-build"><td>${from ? `${esc(build)}<span class="muted">${tied(from)}</span>` : tied(build)}</td><td>${gib(m.card_gib, 0)}</td><td>${gib(mem(m), 0)}</td><td>${gib(inst ? m.download_gb : m.need_gb ?? m.download_gb)}</td>
         <td>${inst ? "Yes" : "No"}</td><td class="sr-btn-cell">${btn}</td></tr>` + (mine ? `<tr class="sr-dl"><td colspan="6">
         <div class="st-progress"><div class="st-progress__bar" id="sr-dl-bar" style="width:${pctOf(dl.done, dl.total)}%"></div></div>
         <span class="muted" id="sr-dl-text">${esc(dlText(dl))}</span></td></tr>` : "");
@@ -534,7 +592,8 @@ const SumoServe = (() => {
     const m = ((st && st.models) || []).find((x) => x.id === id);
     if (!m) return;
     const then = m.current ? st.next_model ? ` It is the model in use: SumoServe goes on with ${st.next_model}.` : " It is the model in use, and no other model is ready on this computer: SumoServe goes on without one." : "";
-    if (!(await askConfirm(`Remove ${m.build_title || m.build}? Its files and prepared folder will be deleted from this computer.${then}`, "Remove"))) return;
+    if (!(await askConfirm(`${m.build_title || m.build}: its files and prepared folder will be deleted from this computer.${then}`, "Remove",
+      {title: `Remove ${m.title}?`}))) return;
     try {
       const r = (await api("sumorun/models/remove", {id})).removed || {};
       if (r.restarting) { followSetup("Removing the model", `${m.title} ${m.build_title}`); return; }
@@ -594,7 +653,10 @@ const SumoServe = (() => {
         const sw = s.key === "start_with_windows" && st.start_with_windows;
         const why = sw && !sw.on && sw.reason !== "off"
           ? `<p class="sr-note" id="sr-why-start">Off: ${esc(sw.reason)}.${/test data folder/.test(sw.reason) ? "" : ` ${esc(sw.fix || "Turn it on to resolve this.")}`}</p>` : "";
-        return `<div class="sr-row" data-k="${esc(s.key)}"><label for="sr-in-${esc(s.key)}">${esc(s.label)}${infoBtn(s.key, s.label)}${tag}</label>${inputFor(s, v)}${why}</div>`;
+        const drafting = s.key === "drafting";       // DFlash 2 is listed only where it can run
+        const shown = drafting ? {...s, choices: s.choices.filter(([x]) => x !== "dflash2" || (st.drafter || {}).offered || v === x)} : s;
+        const more = drafting ? `<div class="sr-drafter" id="sr-drafter">${drafterHtml()}</div>` : "";
+        return `<div class="sr-row" data-k="${esc(s.key)}"><label for="sr-in-${esc(s.key)}">${esc(s.label)}${infoBtn(s.key, s.label)}${tag}</label>${inputFor(shown, v)}${why}${more}</div>`;
       }).join("");
       return `<section class="sr-group" id="sr-g-${esc(g.id)}"><h3>${esc(g.label)}</h3><p>${esc(g.help)}</p>${rows}${g.id === "model" ? modelsSection() : ""}</section>`;
     }).join("") + (st.model && st.model.prepared ? `<section class="sr-group"><h3>Files</h3><p>Model storage locations.</p>
@@ -623,6 +685,7 @@ const SumoServe = (() => {
     $("sr-save").disabled = !n;
     $("sr-save").textContent = need ? "Save and restart server" : "Save";
     $("sr-foot-msg").textContent = !n ? "No changes." : `${n} change${n > 1 ? "s" : ""}${need ? ": the server restarts to use them (about a minute)" : ""}.`;
+    refreshDrafter();
   }
   $("sr-form").addEventListener("input", markDirty);
   $("sr-form").addEventListener("change", (e) => {
@@ -632,6 +695,7 @@ const SumoServe = (() => {
   });
   $("sr-form").addEventListener("click", (e) => {
     const mb = e.target.closest(".sr-model-btn");
+    if (mb && mb.dataset.drafter) { drafterAction(mb.dataset.drafter); return; }
     if (mb && mb.dataset.browse) { browseAction(mb.dataset.browse); return; }
     if (mb && mb.dataset.remove) { removeAction(mb.dataset.remove); return; }
     if (mb && (mb.dataset.download || mb.dataset.cancel)) { downloadAction(mb.dataset.download || ""); return; }
@@ -675,6 +739,13 @@ const SumoServe = (() => {
     engineDraft = {};
     draft = {};
     await loadState();
+    const fetching = ((res.drafter || {}).job || {}).state;
+    if (fetching === "downloading" || (fetching === "failed" && changes.drafting === "dflash2")) {      // one restart, when DFlash 2 is here
+      openDrawer(true);
+      $("sr-foot-msg").textContent = "Saved. The server restarts when DFlash 2 is ready.";
+      pollDrafter();
+      return;
+    }
     openDrawer(false);
     if (res.restart) restart(true);
     else toast("success", "Saved", res.changed.length ? `${res.changed.map((k) => (schemaOf(k) || {label: k}).label).join(", ")} applied.` : "Nothing changed.", 3500);

@@ -5,9 +5,9 @@ from pathlib import Path
 
 from .. import paths
 from . import mac_autostart as autostart
-from .posix import CHILD, Instance, end_tree, folder_window, nearest_folder, start_script, store_build
+from .posix import CHILD, Instance, end_tree, folder_window, nearest_folder, server_env, start_script, store_build
 
-__all__ = ["CHILD", "COMPUTER", "NAME", "TRAY", "Instance", "autostart", "end_tree", "open_url", "pick_folder", "start_update", "store_build"]
+__all__ = ["CHILD", "COMPUTER", "NAME", "TRAY", "Instance", "autostart", "end_tree", "open_url", "pick_folder", "server_env", "start_update", "store_build"]
 
 NAME, COMPUTER, TRAY = "macOS", "Mac", "the menu bar"
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=SumoServe
+
+[Service]
+ExecStart=/opt/sumoserve/SumoServe --background
+KillMode=mixed
+TimeoutStopSec=60
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

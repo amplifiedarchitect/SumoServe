@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+
+# Sumo's package source, so apt brings the updates also to a copy installed from a downloaded file.
+from=/opt/sumoserve/apt
+[ -e /usr/share/keyrings/sumo-archive-keyring.gpg ] || install -D -m 644 "$from/sumo-archive-keyring.gpg" /usr/share/keyrings/sumo-archive-keyring.gpg
+[ -e /etc/apt/sources.list.d/sumo.sources ] || install -D -m 644 "$from/sumo.sources" /etc/apt/sources.list.d/sumo.sources
+
+run=/run/sumoserve
+for was in "$run"/*.service "$run"/*.user; do
+    [ -f "$was" ] || continue
+    user=$(cat "$was")
+    case $was in
+        *.service)
+            systemctl --user --machine="$user@.host" daemon-reload || true
+            systemctl --user --machine="$user@.host" start sumoserve.service || true ;;
+        *)
+            xargs -0 -a "${was%.user}.environ" sh -c 'user=$1; shift
+                setsid runuser -u "$user" -- env -i "$@" /opt/sumoserve/SumoServe --background < /dev/null > /dev/null 2>&1 &' sh "$user" ;;
+    esac
+done
+rm -rf "$run"
+exit 0

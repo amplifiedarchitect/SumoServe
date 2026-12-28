@@ -4161,7 +4161,8 @@ def mtp_retry_args(cfg: dict, exe: str | None, extra: list[str] | None = None) -
     should), the choice was not DFlash2, or the MTP arguments are the same. Builds the arguments without any line or note (engine_args announce=False)."""
     if hy4_kind.is_hy4(cfg) or inkling_kind.is_inkling(cfg) or ling32_kind.is_ling32(cfg) or nemochonk_kind.is_nemochonk(cfg) or muse_kind.is_muse(cfg):
         return None
-    if drafting.normalize(cfg.get("drafting")) != "auto" or "args" not in cfg or drafting.q4_lite_draft_mode(cfg) == "dflash2":
+    qwen4_df2 = qwen4_kind.dflash2_asked(cfg)              # its config names the draft layer too: the model starts with that
+    if (drafting.normalize(cfg.get("drafting")) != "auto" and not qwen4_df2) or "args" not in cfg or drafting.q4_lite_draft_mode(cfg) == "dflash2":
         return None
     try:
         first = engine_args(cfg, exe, announce=False)
@@ -4180,7 +4181,7 @@ def nodraft_retry_args(cfg: dict, exe: str | None, extra: list[str] | None = Non
     if hy4_kind.is_hy4(cfg) or inkling_kind.is_inkling(cfg) or ling32_kind.is_ling32(cfg) or nemochonk_kind.is_nemochonk(cfg) or muse_kind.is_muse(cfg):
         return None
     # Qwen4-35B-A3B says Auto in its own key: "drafting" is "off" in every one of its configs (qwen4_kind.mtp_auto_asked)
-    qwen4_auto = qwen4_kind.is_qwen4(cfg) and qwen4_kind.mtp_auto_asked(cfg)
+    qwen4_auto = qwen4_kind.is_qwen4(cfg) and (qwen4_kind.mtp_auto_asked(cfg) or qwen4_kind.dflash2_asked(cfg))
     if (drafting.normalize(cfg.get("drafting")) != "auto" and not qwen4_auto) or "args" not in cfg or drafting.q4_lite_draft_mode(cfg) == "dflash2":
         return None
     try:
@@ -4233,7 +4234,8 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
     backend, archs = drafting.hardware_for(cfg.get("backend"))   # #5109: the config's engine family, not an idle card of another vendor
     parallel_n = cfg.get("parallel")
     binary = engine_binary(exe, cfg) if exe else None
-    decision = drafting.apply(shaped, klass=drafting.card_class(archs) if archs else drafting_card_class(), data_dir=drafting.data_dir_of(args), backend=backend, archs=archs,
+    draft_dir = cfg.get("draft_data_dir") or drafting.data_dir_of(args)      # where the DFlash2 file is: one folder for every build
+    decision = drafting.apply(shaped, klass=drafting.card_class(archs) if archs else drafting_card_class(), data_dir=draft_dir, backend=backend, archs=archs,
                               vram_mib=drafting_vram_mib(cfg, backend, archs),
                               slots=parallel_n if isinstance(parallel_n, int) and not isinstance(parallel_n, bool) else 0,
                               engine=binary,
@@ -4244,7 +4246,7 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
         if decision.note:
             print(f"[sumoserve] {drafting.line(decision.drafter, decision.note)}", flush=True)
             from sumoserve_control import qwen4_family
-            hint = drafting.fetch_hint(decision, model_name=qwen4_family.config_name(cfg, args), backend=backend, archs=archs, data_dir=drafting.data_dir_of(args), args=args,
+            hint = drafting.fetch_hint(decision, model_name=qwen4_family.config_name(cfg, args), backend=backend, archs=archs, data_dir=draft_dir, args=args,
                                        vram_mib=drafting_vram_mib(cfg, backend, archs))
             if hint:
                 print(f"[sumoserve] {hint}", flush=True)

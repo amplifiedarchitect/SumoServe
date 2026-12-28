@@ -61,7 +61,7 @@ def _resolve(entry: dict, card_gib: float) -> dict:
     family = FAMILIES[entry.get("family", "qwen4")]
     return {"id": entry["id"], "title": family.INFO["title"], "quant": entry["build"], "group": entry["group"],
             "summary": entry["summary"], "license": family.INFO["license"], "fits_card_gib": card_gib, "card_gib": card_gib,
-            "tested": entry.get("tested"), "known_issues": list(entry.get("known_issues") or []),
+            "tested": entry.get("tested"), "beta": bool(entry.get("beta")), "card_compute": entry.get("card_compute"), "known_issues": list(entry.get("known_issues") or []),
             **family.build(entry["build"]), **_row(entry)}
 
 
@@ -71,7 +71,7 @@ def _runs(e: dict) -> bool:
 
 def _from_feed(e: dict) -> dict:
     """A feed entry as a catalog row (the feed's schema has checked every field)."""
-    return {"quant": e["build"],
+    return {"quant": e["build"], "beta": False, "card_compute": None,
             **{k: e[k] for k in ("id", "title", "group", "build_title", "summary", "license", "repo", "revision", "page", "files",
                                  "prepared_gb", "fits_card_gib", "bits_per_weight", "card_gib", "tested", "known_issues")},
             **_row(e)}
@@ -109,11 +109,13 @@ def later() -> list:
 
 
 def offered(model_id: str, current: str | None = None, hw: dict | None = None) -> bool:
-    """Listed to pick or download only once it ran on SumoServe: catalog "tested", and only
+    """Listed to pick or download only once it ran on SumoServe (catalog "tested") or marked "beta", and only
     where this PC's card has an engine for it (hw = the setup's hardware), installed or in the components feed.
-    The model a PC already runs stays usable."""
+    A build made for newer cards ("card_compute") is listed on those only. The model a PC already runs stays usable."""
     m = CATALOG.get(model_id)
-    if not m or not (m["tested"] or model_id == current):
+    if not m or not (m["tested"] or m.get("beta") or model_id == current):
+        return False
+    if hw and m.get("card_compute") and model_id != current and not any(g["cc"][0] >= m["card_compute"] for g in hardware.usable(hw)):
         return False
     return not hw or components.has_engine(m["family"], m["engine"], hardware.engine_for(hw))
 

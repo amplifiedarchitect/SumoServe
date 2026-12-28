@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -86,6 +87,8 @@ class Host:
             system.open_url(u)
         except (OSError, subprocess.SubprocessError) as e:
             log("could not open the browser:", e)
+            if sys.stdout and sys.stdout.isatty():
+                print(f"SumoServe is at {u}", flush=True)
 
     # ------------------------------------------------------------------ the loop
     def run(self, open_when_ready: bool):
@@ -243,7 +246,7 @@ class Host:
         self.port = int(vals["port"])
         argv, env = runcfg.write()
         # SUMOSERVE_* settings left on the PC never reach the server: only SumoServe's own do
-        env = {**{k: v for k, v in os.environ.items() if not k.upper().startswith("SUMOSERVE_")}, **env,
+        env = {**{k: v for k, v in os.environ.items() if not k.upper().startswith("SUMOSERVE_")}, **system.server_env(), **env,
                "SUMORUN_HOST_TOKEN": self.token}
         py = paths.server_python()
         cmd = [str(py), "-E", "-s", "-u", str(paths.SERVER_DIR / "serve" / "server.py"), *argv]

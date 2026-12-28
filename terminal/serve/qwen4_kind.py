@@ -277,21 +277,28 @@ def mtp_auto_asked(cfg: dict) -> bool:
     return str(cfg.get("drafting") or "").strip().lower() not in ("mtp", "dflash2")
 
 
+def dflash2_asked(cfg: dict) -> bool:
+    """The run config asks for DFlash 2 and still names the draft layer: a DFlash 2 that cannot start makes way for the layer, or for no drafter."""
+    from sumoserve_control import qwen4_family
+    return is_qwen4(cfg) and bool(cfg.get(qwen4_family.MTP_CONFIG_KEY)) and not draft_layer_off(cfg) and \
+        str(cfg.get("drafting") or "").strip().lower() == "dflash2"
+
+
 #: MiB of the model's own weights a card must still hold beside the draft layer (about 0.8 GiB).  Less than that and the layer costs more than it gives:
 #: a GTX 1070 Ti with 2 GB taken by other programs writes 2 tok/s with it and 17 without; from 0.8 GiB of weights on it is at least as fast.
 WEIGHTS_FLOOR_MIB = 768
 
 
 def weights_floor_mib(cfg: dict) -> int:
-    """What the engine must have left for weights to keep an Auto draft layer (server.SumoServeEngine); 0: no such rule for this config."""
-    return WEIGHTS_FLOOR_MIB if is_qwen4(cfg) and mtp_auto_asked(cfg) else 0
+    """What the engine must have left for weights to keep its drafter (server.SumoServeEngine); 0: no such rule for this config."""
+    return WEIGHTS_FLOOR_MIB if is_qwen4(cfg) and (mtp_auto_asked(cfg) or dflash2_asked(cfg)) else 0
 
 
 def layer_crowds_weights(args, info: dict, floor_mib: int) -> bool:
-    """The engine is up with the draft layer and says it has less than `floor_mib` for weights.  Not where a person set the number of experts on the card."""
+    """The engine is up with a drafter and says it has less than `floor_mib` for weights.  Not where a person set the number of experts on the card."""
     mib = (info or {}).get("expert_cache_mib")
     auto = ("--expert-cache", "auto") in zip(args, args[1:])
-    return bool(floor_mib) and auto and "--mtp" in args and isinstance(mib, int) and mib < floor_mib
+    return bool(floor_mib) and auto and ("--mtp" in args or "--draft" in args) and isinstance(mib, int) and mib < floor_mib
 
 
 def auto_plain_cfg(cfg: dict, announce: bool = True) -> dict:

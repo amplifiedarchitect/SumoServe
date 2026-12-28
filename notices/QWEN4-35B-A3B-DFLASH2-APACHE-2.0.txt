@@ -1,0 +1,18 @@
+Qwen4-35B-A3B-Dflash2 drafter weights (Apache License 2.0)
+==========================================================
+
+SumoServe's DFlash 2 drafter for Qwen4 uses weights derived from `RadixArk/Qwen4-35B-A3B-Dflash2` (https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2), a DFlash 2 draft
+model for Qwen/Qwen4-35B-A3B by RadixArk. Copyright and credit for the weights belong to their authors, RadixArk; SumoServe did not train them.
+
+The file SumoServe downloads (the original, only when a person chooses DFlash 2 in the settings)
+  File:      model.safetensors
+  From:      https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2, revision e2d573467f835d61d460885e34eb2b0fdd52f187
+  Size:      790,326,352 bytes
+  SHA-256:   50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d
+  Licence:   Apache License 2.0, as stated on the original model card (not gated)
+
+Changes made (Apache License 2.0, section 4(b)): SumoServe converts the file on the person's own computer into a modified version, `qwen4-35b-a3b-dflash2.q4_0-selq4.pack`
+(222,655,488 bytes), and removes the original. The large matrices and the selector tables are stored as 4-bit integers (Q4_0); SumoServe does not publish the converted file.
+
+The licence text is at https://www.apache.org/licenses/LICENSE-2.0.txt; it applies to the weights (original and modified) under its terms (attribution, a copy of the licence, a
+statement of changes, no warranty). This notice lists a third-party work under its own licence; it does not change the licence of SumoServe.

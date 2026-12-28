@@ -22,13 +22,13 @@ CAT = json.loads(models.CATALOG_FILE.read_text(encoding="utf-8"))
 def resolved() -> dict:
     out = []
     for mid, m in models.CATALOG.items():
-        if not models.offered(mid):                     # the site lists only what ran on SumoServe
+        if not models.offered(mid):                     # the site lists only what ran on SumoServe, and betas
             continue
         out.append({"id": mid, "title": m["title"], "build": m["quant"], "build_title": m["build_title"],
                     "group": m["group"], "summary": m["summary"], "license": m["license"], "hf": models.hf_page(m),
                     "download_gb": models.download_gb(m), "prepared_gb": m["prepared_gb"],
                     "fits_card_gib": m["fits_card_gib"], "bits_per_weight": m["bits_per_weight"],
-                    "min_vram_gib": m["card_gib"], "tested": m["tested"], "known_issues": m["known_issues"],
+                    "min_vram_gib": m["card_gib"], "tested": m["tested"], "beta": bool(m.get("beta")), "known_issues": m["known_issues"],
                     "default": mid == models.DEFAULT, "family": m["family"], "family_title": m["family_title"],
                     "maker": m["maker"], "size": m["size"], "good_at": m["good_at"], "uncensored": m["uncensored"],
                     "memory_gb": m.get("memory_gb") or m["prepared_gb"]})
@@ -58,7 +58,7 @@ def markdown(data: dict) -> str:
         lines.append(f"| **{head['family_title']}** ({head['maker']}, {head['size']}: {head['good_at']}) | | | | | | | |")
         for m in rows:
             t = m["tested"]
-            tested = f"Yes, {t['on']}: {', '.join(t['cards'])}" if t else "Not yet"
+            tested = f"Yes, {t['on']}: {', '.join(t['cards'])}" if t else "Beta" if m["beta"] else "Not yet"
             issues = " ".join(m["known_issues"]) or "-"
             kind = "Default" if m["default"] else m["group"]
             lines.append(f"| [{m['build']}]({m['hf']}) | {kind} | {m['min_vram_gib']} GB | {m['memory_gb']} GB | "

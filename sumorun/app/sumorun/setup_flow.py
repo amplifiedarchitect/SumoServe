@@ -230,7 +230,7 @@ class Setup:
 
 def _row(m: dict) -> dict:
     """A model as the setup page shows it."""
-    return {"id": m["id"], "title": m["title"], "quant": m["build_title"], "summary": m["summary"],
+    return {"id": m["id"], "title": m["title"], "quant": m["build_title"] + (" · Beta" if m.get("beta") else ""), "summary": m["summary"],
             "download_gb": models.download_gb(m), "prepared_gb": m["prepared_gb"], "memory_gb": m.get("memory_gb")}
 
 

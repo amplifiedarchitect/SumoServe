@@ -54,7 +54,8 @@ INSTALL = {
                "that archive's SHA-256 (written into the setup) and stops if it does not match.",
     "mac": "**Mac with Apple silicon (macOS 15 or newer):** open `{}` and drag SumoServe to Applications. It is signed by Efficiency "
            "Solutions LLC and checked by Apple.",
-    "linux": "**Linux (x64, glibc 2.35 or newer):** unpack `{}` where SumoServe should live and run `SumoServe/SumoServe`.",
+    "linux": "**Linux (Ubuntu 22.04, Debian 12, or newer):** `sudo apt install ./{}`, then open SumoServe from the menu or run `sumoserve`. "
+             "Updates come through apt.",
 }
 
 

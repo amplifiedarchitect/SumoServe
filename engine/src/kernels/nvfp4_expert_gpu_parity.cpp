@@ -1,7 +1,7 @@
 // src/kernels/nvfp4_expert_gpu_parity.cpp - the decode path's GPU experts (native_expert_grouped) on real NVFP4
 // blobs with their global scales, against a double-precision expert.
 //
-//     nvfp4_expert_gpu_parity pack/experts.bin [layer expert ...]
+//     nvfp4_expert_gpu_parity pack/experts.bin [--shape embd ff experts layers] [layer expert ...]
 //
 // Eight tokens of N(0,1) activations through one expert: q8_1 input, gate/up with s_gate / s_up, SwiGLU, q8_1 of the
 // hidden, down with s_down on its output. Only the two activation roundings separate it from the reference (~1%).
@@ -28,14 +28,19 @@ void ck(cudaError_t e, const char* what) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::fprintf(stderr, "usage: nvfp4_expert_gpu_parity pack/experts.bin [layer expert ...]\n"); return 2; }
-    constexpr int64_t N = 2560, FF = 640;
+    if (argc < 2) { std::fprintf(stderr, "usage: nvfp4_expert_gpu_parity pack/experts.bin [--shape embd ff experts layers] [layer expert ...]\n"); return 2; }
+    int first = 2, n_experts = 512, n_layers = 48;
+    int64_t N = 2560, FF = 640;
+    if (argc >= 7 && !std::strcmp(argv[2], "--shape")) {
+        N = std::atoi(argv[3]); FF = std::atoi(argv[4]); n_experts = std::atoi(argv[5]); n_layers = std::atoi(argv[6]);
+        first = 7;
+    }
     constexpr int T = 8;
     const k::NativeExpertLayout L = k::native_expert_layout(40, 40, N, FF);
-    const size_t layer_bytes = 512 * L.bytes;          // L.bytes counts the 16-byte tail
+    const size_t layer_bytes = (size_t) n_experts * L.bytes;          // L.bytes counts the 16-byte tail
     std::vector<int> picks;
-    for (int i = 2; i + 1 < argc; i += 2) { picks.push_back(std::atoi(argv[i])); picks.push_back(std::atoi(argv[i + 1])); }
-    if (picks.empty()) picks = {0, 0, 0, 7, 12, 100, 24, 300, 40, 5, 47, 511};
+    for (int i = first; i + 1 < argc; i += 2) { picks.push_back(std::atoi(argv[i])); picks.push_back(std::atoi(argv[i + 1])); }
+    if (picks.empty()) picks = {0, 0, 0, 7, n_layers / 4, 100, n_layers / 2, n_experts * 3 / 5, n_layers * 5 / 6, 5, n_layers - 1, n_experts - 1};
     std::ifstream f(argv[1], std::ios::binary);
     std::mt19937 rng(9);
     std::normal_distribution<float> nd(0.f, 1.f);

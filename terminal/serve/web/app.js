@@ -7,22 +7,24 @@ const SPRITE = "web/sprite.svg";
 
 // A yes/no question in the middle of the window, in place of the browser's confirm() at the top.
 // Resolves true for the main button or Enter, false for Cancel, Escape or a click outside the card.
-function askConfirm(text, okLabel) {
+// danger ({title}): a question before something is deleted. It has a title and a red button, and Cancel has the focus.
+function askConfirm(text, okLabel, danger) {
   return new Promise((resolve) => {
     const back = document.createElement("div");
     back.className = "st-ask";
     back.setAttribute("role", "alertdialog");
     back.setAttribute("aria-modal", "true");
-    back.innerHTML = '<div class="st-ask__card"><p class="st-ask__text"></p><div class="st-ask__row">' +
+    back.innerHTML = `<div class="st-ask__card">${danger ? '<h2 class="st-ask__title"></h2>' : ""}` + '<p class="st-ask__text"></p><div class="st-ask__row">' +
       '<button class="st-btn st-btn--secondary" type="button" data-ask="0"></button>' +
-      '<button class="st-btn st-btn--primary" type="button" data-ask="1"></button></div></div>';
+      `<button class="st-btn st-btn--${danger ? "danger" : "primary"}" type="button" data-ask="1"></button></div></div>`;
+    if (danger) back.querySelector(".st-ask__title").textContent = danger.title;
     back.querySelector(".st-ask__text").textContent = text;
     back.querySelector('[data-ask="0"]').textContent = tr("cancel", "Cancel");
     back.querySelector('[data-ask="1"]').textContent = okLabel || "OK";
     const done = (yes) => { document.removeEventListener("keydown", key, true); back.remove(); resolve(yes); };
     const key = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
-      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(true); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(!danger || document.activeElement === back.querySelector('[data-ask="1"]')); }
     };
     back.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ask]");
@@ -31,7 +33,7 @@ function askConfirm(text, okLabel) {
     });
     document.addEventListener("keydown", key, true);
     document.body.appendChild(back);
-    back.querySelector('[data-ask="1"]').focus();
+    back.querySelector(danger ? '[data-ask="0"]' : '[data-ask="1"]').focus();
   });
 }
 window.askConfirm = askConfirm;

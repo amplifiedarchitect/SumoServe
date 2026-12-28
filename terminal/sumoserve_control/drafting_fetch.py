@@ -471,18 +471,34 @@ def ensure_qwen4(data_dir: str | Path, *, progress: Progress | None = None, canc
             os.replace(partial, src / name)
             have[name] = src / name
         done_before += size
+    return _pack_qwen4(data_dir, have, spec, report, wants_selq4, pinned=files is None)
+
+
+def pack_qwen4(data_dir: str | Path, *, progress: Progress | None = None, engine: str | os.PathLike[str] | None = None) -> Path:
+    """The packed drafter from files that are already in the drafter's download folder, checked again first (no network)."""
+    folder = drafting.qwen4_target_path(data_dir).parent / "src-qwen4"
+    have = _present([folder], drafting.QWEN4_FILES)
+    if len(have) < len(drafting.QWEN4_FILES):
+        raise DraftingError("The downloaded DFlash2 files did not pass the safety check. Try again.")
+    return _pack_qwen4(data_dir, have, drafting.QWEN4_FILES, progress or (lambda *_: None), drafting.qwen4_engine_reads_selq4(engine), pinned=True)
+
+
+def _pack_qwen4(data_dir: str | Path, have: dict[str, Path], spec, report: Progress, wants_selq4: bool, *, pinned: bool) -> Path:
+    out = drafting.qwen4_target_path(data_dir)
+    src = out.parent / "src-qwen4"
+    total = sum(size for _n, size, _h in spec)
     report("Packing the DFlash2 drafter for the engine…", total, total)
     tmp = out.with_suffix(".tmp")
     try:
         _packer().pack(str(have["model.safetensors"]), str(have["config.json"]), str(tmp), say=lambda *_: None, q4=True)
-        if files is None:
+        if pinned:
             if tmp.stat().st_size != drafting.QWEN4_PACK_BYTES or transfer.sha256_file(tmp) != drafting.QWEN4_PACK_SHA256:
                 tmp.unlink(missing_ok=True)
                 raise DraftingError("The DFlash2 drafter was prepared but did not pass the safety check, so it was deleted. The model keeps using the MTP. "
                                     "Try again; if it keeps happening, update SumoServe.")
         os.replace(tmp, out)
         out.with_name(out.name + ".ok").unlink(missing_ok=True)
-        if files is None and not drafting.qwen4_pack_ok(data_dir):
+        if pinned and not drafting.qwen4_pack_ok(data_dir):
             out.unlink(missing_ok=True)
             raise DraftingError("The DFlash2 drafter was prepared but did not pass the safety check, so it was deleted. The model keeps using the MTP.")
     except DraftingError:
@@ -498,7 +514,7 @@ def ensure_qwen4(data_dir: str | Path, *, progress: Progress | None = None, canc
     except OSError:
         pass
     drafting.provide_vocab(data_dir)
-    if files is None and wants_selq4:
+    if pinned and wants_selq4:
         selq4 = convert_qwen4_selector(data_dir, progress=report)
         if selq4 is not None:
             out = selq4

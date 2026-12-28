@@ -1,0 +1,18 @@
+Qwen4-35B-A3B-NVFP4 weights (Apache License 2.0)
+================================================
+
+SumoServe's Qwen4 build for RTX 50 cards uses weights derived from `RadixArk/Qwen4-35B-A3B-NVFP4` (https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4), a quantized version of
+Qwen/Qwen4-35B-A3B made by RadixArk with NVIDIA Model Optimizer. Copyright and credit for the weights belong to their authors, the Qwen team and RadixArk; SumoServe did not make them.
+
+The files SumoServe downloads (the originals)
+  Files:     model.safetensors.index.json and model-00006-of-00011.safetensors to model-00010-of-00011.safetensors
+  From:      https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4, revision b5e5f103d0413640b83981af5b9cb932fd0e6d53
+  Size:      24,791,094,437 bytes
+  SHA-256:   of each file: `NVFP4_FILES` in terminal/families/qwen4.py
+  Licence:   Apache License 2.0, as stated on the original model card (not gated)
+
+Changes made (Apache License 2.0, section 4(b)): SumoServe repacks the files on the person's own computer into a modified version. Only the experts' weights are taken; their 4-bit
+values and scales are stored in another order with no change of value, and the other layers come from SumoServe's other Qwen4 files. SumoServe does not publish the repacked file.
+
+The licence text is at https://www.apache.org/licenses/LICENSE-2.0.txt; it applies to the weights (original and modified) under its terms (attribution, a copy of the licence, a
+statement of changes, no warranty). This notice lists a third-party work under its own licence; it does not change the licence of SumoServe.

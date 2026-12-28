@@ -12,6 +12,9 @@ Other parts keep their own licenses, which this license does not replace:
 - The engine's bundled libraries keep the notices in `engine/third_party/` and `notices/`.
 - An installed copy also carries NVIDIA's CUDA license for the cuBLAS libraries, Python's license, and the license of each Python package it ships, in its `licenses` folder.
 - The Qwen model is not part of SumoServe. It is under Apache-2.0 (`notices/QWEN4-35B-A3B-APACHE-2.0.txt`).
+- The DFlash 2 drafter for Qwen4 is not part of SumoServe. It is under Apache-2.0 (`notices/QWEN4-35B-A3B-DFLASH2-APACHE-2.0.txt`).
+- The NVFP4 weights of Qwen4 for RTX 50 cards are not part of SumoServe. They are under Apache-2.0 (`notices/QWEN4-35B-A3B-NVFP4-APACHE-2.0.txt`).
+- Part of NemoChonk's engine follows the design of Basalt, under the MIT license (`notices/BASALT-MIT.txt`).
 
 ---
 

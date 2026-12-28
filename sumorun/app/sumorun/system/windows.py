@@ -11,7 +11,7 @@ from .. import paths
 from . import windows_autostart as autostart
 from .windows_folder_dialog import pick as pick_folder
 
-__all__ = ["CHILD", "COMPUTER", "NAME", "TRAY", "Instance", "autostart", "end_tree", "open_url", "pick_folder", "start_update", "store_build"]
+__all__ = ["CHILD", "COMPUTER", "NAME", "TRAY", "Instance", "autostart", "end_tree", "open_url", "pick_folder", "server_env", "start_update", "store_build"]
 
 NAME, COMPUTER, TRAY = "Windows", "PC", "the notification area"
 NO_WINDOW, NEW_GROUP, DETACHED = 0x08000000, 0x00000200, 0x00000008
@@ -66,6 +66,10 @@ def open_url(url: str) -> None:
 
 def end_tree(process: subprocess.Popen) -> None:
     subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, creationflags=NO_WINDOW)
+
+
+def server_env() -> dict:
+    return {}
 
 
 def store_build() -> bool:

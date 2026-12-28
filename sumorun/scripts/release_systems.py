@@ -22,7 +22,7 @@ SYSTEMS = {
     "windows": System("windows", "SumoServe-Setup-{}.exe", BUILD / "dist/SumoServe", CUDA, "SumoServe-{}-{}.zip", ".exe"),
     "mac": System("macos", "SumoServe-{}-arm64.dmg", BUILD / "mac-arm64/dist/SumoServe.app/Contents/Resources", {"metal": "engine"},
                   "SumoServe-mac-{}-{}.zip"),
-    "linux": System("linux", "SumoServe-{}-linux-x64.tar.xz", BUILD / "linux-x64/dist/SumoServe", CUDA, "SumoServe-linux-{}-{}.zip"),
+    "linux": System("linux", "SumoServe-{}-amd64.deb", BUILD / "linux-x64/dist/SumoServe", CUDA, "SumoServe-linux-{}-{}.zip"),
 }
 
 

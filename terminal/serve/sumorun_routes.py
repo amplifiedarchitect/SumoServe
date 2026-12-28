@@ -12,6 +12,7 @@ the SumoServe app (the host) asks for from the tray. Active only when the host s
                              model in use the server starts again with another one, or with none
     POST /sumorun/models/download {"id"} | /sumorun/models/cancel, GET /sumorun/download: a model downloads in the
                              background while the server runs (sumorun.fetcher), with its progress and Cancel
+    POST /sumorun/drafter/download | cancel: DFlash 2's one download (sumorun.drafter); its progress is in GET /sumorun/download
     GET  /sumorun/updates    the top bar's strip: a newer SumoServe, a new model (sumorun.updates)
     POST /sumorun/updates/check | download | cancel | restart | close {"what", "which"}
 """
@@ -60,9 +61,9 @@ def started(svc) -> None:
 
 
 def _idle() -> bool:
-    """No answer runs, no model is loaded, no model downloads."""
-    from sumorun import fetcher
-    return not _busy() and not _svc.loaded() and not fetcher.running()
+    """No answer runs, no model is loaded, nothing downloads."""
+    from sumorun import drafter, fetcher
+    return not _busy() and not _svc.loaded() and not fetcher.running() and not drafter.JOB.running()
 
 
 def _try_engine(svc) -> None:
@@ -107,7 +108,7 @@ def _page() -> str:
 
 
 def state() -> dict:
-    from sumorun import __version__, PRODUCT, components, compression, fetcher, models, paths, settings, switch, system, updates
+    from sumorun import __version__, PRODUCT, components, compression, drafter, fetcher, models, paths, settings, switch, system, updates
     st = settings.load()
     vals = st["values"]
     autostart_state = system.autostart.state()            # read from the system every time
@@ -115,9 +116,10 @@ def state() -> dict:
         autostart_state = {"on": False, "reason": f"this copy runs on a test data folder, so {system.NAME} never starts it"}
     vals["start_with_windows"] = autostart_state["on"]
     run = _running(settings)
-    pending = sorted(k for k, s in settings.BY_KEY.items()
-                     if s.get("restart") and k in run and run.get(k) != vals.get(k))
     setup = st["setup"]
+    now = {**vals, "drafting": drafter.used(vals["drafting"], setup)}      # DFlash 2 counts once a start would use it
+    pending = sorted(k for k, s in settings.BY_KEY.items()
+                     if s.get("restart") and k in run and run.get(k) != now.get(k))
     model = models.CATALOG.get(switch.current(setup), {})
     return {
         "product": PRODUCT, "system": system.NAME, "version": __version__, "page": _page(),
@@ -141,6 +143,7 @@ def state() -> dict:
         "models_later": [{"title": m["title"], "build_title": m["build_title"], "hf": models.hf_page(m)}
                          for m in models.later()],
         "download": fetcher.state(),
+        "drafter": drafter.view(vals, setup),
         "updates": updates.view(),
     }
 
@@ -179,7 +182,7 @@ def _models(models, setup: dict) -> list:
         out.append({"id": mid, "title": m["title"], "build": m["quant"], "build_title": m["build_title"],
                     "group": m["group"], "summary": m["summary"], "download_gb": models.download_gb(m),
                     "prepared_gb": m["prepared_gb"], "fits_card_gib": m["fits_card_gib"], "card_gib": m["card_gib"],
-                    "tested": m["tested"], "family": m["family"], "family_title": m["family_title"],
+                    "tested": m["tested"], "beta": bool(m.get("beta")), "family": m["family"], "family_title": m["family_title"],
                     "maker": m["maker"], "size": m["size"], "good_at": m["good_at"], "uncensored": m["uncensored"],
                     "memory_gb": m.get("memory_gb"),
                     "known_issues": m["known_issues"], "hf": models.hf_page(m), "current": mid == current,
@@ -214,8 +217,8 @@ def handle_get(h, path: str) -> bool:
         return True
     if path == "/sumorun/download":
         if h._authorized():
-            from sumorun import fetcher
-            h._json(200, {"download": fetcher.state()})
+            from sumorun import drafter, fetcher
+            h._json(200, {"download": fetcher.state(), "drafter": drafter.JOB.state()})
         return True
     if path == "/sumorun/updates":
         if h._authorized():
@@ -336,6 +339,15 @@ def handle_post(h, path: str) -> bool:
             return True
         h._json(202 if path.endswith("/download") else 200, {"download": got})
         return True
+    if path in ("/sumorun/drafter/download", "/sumorun/drafter/cancel"):
+        from sumorun import drafter
+        try:
+            got = drafter.JOB.cancel() if path.endswith("/cancel") else drafter.start()
+        except (ValueError, OSError) as e:
+            h._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            return True
+        h._json(202 if path.endswith("/download") else 200, {"drafter": got})
+        return True
     if path == "/sumorun/pick-folder":
         from sumorun import system
         if h.client_address[0] not in ("127.0.0.1", "::1"):      # the window opens where SumoServe runs
@@ -353,13 +365,14 @@ def handle_post(h, path: str) -> bool:
         return True
     if path in ("/sumorun/models/use", "/sumorun/models/verify", "/sumorun/restart", "/sumorun/models/remove",
                 "/sumorun/models/folder", "/sumorun/models/connect"):
-        from sumorun import fetcher
+        from sumorun import drafter, fetcher
         if _exit["asked"]:                     # this server is ending: the next one answers with the new state
             h._json(409, {"error": {"type": "invalid_request_error", "message": "SumoServe is starting again. Try again in a moment."}})
             return True
-        if fetcher.running():                  # a restart would end the download
+        job = next((j for j in (fetcher.MODEL, drafter.JOB) if j.running()), None)
+        if job:                                # a restart would end the download
             h._json(409, {"error": {"type": "invalid_request_error", "message":
-                                    f"{fetcher.state().get('title')} is downloading. Cancel it or wait for it to finish."}})
+                                    f"{job.state().get('title')} is downloading. Cancel it or wait for it to finish."}})
             return True
     if path == "/sumorun/models/folder":       # where the next models download to
         from sumorun import switch
@@ -417,12 +430,20 @@ def handle_post(h, path: str) -> bool:
         _end(RESTART_CODE)
         return True
     if path == "/sumorun/settings":
-        from sumorun import settings, system, updates
+        from sumorun import drafter, settings, system, updates
         try:
             req = json.loads(body or b"{}")
             changes = dict(req.get("set") or {})
+            asks = str(changes.get("drafting")) == "dflash2"
+            why = asks and drafter.problem(settings.setup_info())
+            if why:
+                raise ValueError(f"{settings.BY_KEY['drafting']['label']}: {why}")
             if changes.get("api_key") == "********":          # the page shows the mask, never the key
                 changes.pop("api_key")
+            if asks and not drafter.ready() and not drafter.JOB.running():
+                for k, v in changes.items():
+                    settings.check(k, v)
+                drafter.start()                               # MTP drafts until it is here; the page then restarts the server
             res = settings.save(changes)
             if "start_with_windows" in changes:
                 system.autostart.apply(bool(settings.load()["values"]["start_with_windows"]))
@@ -435,7 +456,7 @@ def handle_post(h, path: str) -> bool:
             h._json(500, {"error": {"type": "server_error", "message": f"the settings cannot be written: {e}"}})
             return True
         st = state()
-        h._json(200, {**res, "pending_restart": st["pending_restart"], "values": st["values"]})
+        h._json(200, {**res, "pending_restart": st["pending_restart"], "values": st["values"], "drafter": st["drafter"]})
         return True
     h._json(404, {"error": {"message": "not found"}})
     return True

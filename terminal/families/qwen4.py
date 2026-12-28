@@ -15,8 +15,34 @@ INFO = {"title": "Qwen4-35B-A3B", "maker": "Alibaba (Qwen)", "size": "35B, 3B ac
 DRAFT_LAYER = "mtp-rt-blk40"                     # its folder beside the prepared model
 ROLES = ("shard1", "shard2", "mmproj")            # what SumoServe reads (the draft layer is cut from shard 1)
 
+# The build with calibrated 4-bit float experts, for RTX 50 cards: the experts of RadixArk's checkpoint, everything else from BASE's own files.
+# Listed as Beta, on those cards only, until it has run on one (catalog.json).
+NVFP4, BASE = "NVFP4", "UD-IQ4_XS"
+NVFP4_REPO, NVFP4_REVISION = "RadixArk/Qwen4-35B-A3B-NVFP4", "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+NVFP4_FILES = (
+    ("model.safetensors.index.json", 13708825, "d9a3a102b669ec1be69fb9fd532e4f8dab63a6505240c677ae3a276ab215294c"),
+    ("model-00006-of-00011.safetensors", 5001858732, "ffb28872f4e6b7ded5d607543b3efe7a2e4227997cd6688b8d3a22da18c4899f"),
+    ("model-00007-of-00011.safetensors", 5003655704, "a9c6ee89bdf9226257a667c6dde66d8a9ae981f1ae8282a8c8937439642b5bd3"),
+    ("model-00008-of-00011.safetensors", 4985053736, "44312db528b88f06f84f33a2b18a5c8635ecbfa9d56fbfb10ab4474d2564239d"),
+    ("model-00009-of-00011.safetensors", 5003360472, "268bd47f06b70c160ecd70a151e2ed5cc18c30af3c3b3f939b7841445fc8a307"),
+    ("model-00010-of-00011.safetensors", 4783456968, "090252248c2837f16c172572f091256ec74f6af20f6911c111b66f9273f3168e"),
+)
+
+
+def _base(name: str) -> str:
+    return BASE if name == NVFP4 else name
+
+
+def _build_nvfp4() -> dict:
+    base = build(BASE)
+    files = base["files"] + [{"role": f"experts{i}", "name": name, "remote": name, "bytes": size, "sha256": sha, "repo": NVFP4_REPO, "revision": NVFP4_REVISION}
+                             for i, (name, size, sha) in enumerate(NVFP4_FILES)]
+    return {**base, "build_title": "NVFP4 (RadixArk, RTX 50)", "page": NVFP4_REPO, "files": files, "prepared_gb": 22.7, "bits_per_weight": 4.51, "fits_card_gib": 24.0}
+
 
 def build(name: str) -> dict:
+    if name == NVFP4:
+        return _build_nvfp4()
     row, files, remote = q.GGUF_QUANTS[name], q.gguf_files(name), q.gguf_remote(name)
     out = []
     for role in ROLES:
@@ -38,6 +64,8 @@ def _indexed(pack: Path) -> bool:
 
 
 def prepared(quant: str, prep: Path) -> bool:
+    if quant == NVFP4 and not (prep / "pack" / "experts.bin").is_file():
+        return False
     return _indexed(prep / "pack") and (prep / "trunk40.gguf").is_file()
 
 
@@ -45,11 +73,21 @@ def prepare(run, quant: str, files: dict, prep: Path) -> dict:
     prep.mkdir(parents=True, exist_ok=True)
     trunk, pack, mtp, profile = prep / "trunk40.gguf", prep / "pack", prep / DRAFT_LAYER, prep / "expert-profile-40x256.bin"
     if not trunk.is_file():
-        run.step("The model's main layers (about 20 GB, a few minutes)", 5)
+        run.step("The model's main layers" + ("" if quant == NVFP4 else " (about 20 GB, a few minutes)"), 5)
         tmp = trunk.with_name(trunk.name + ".part")
-        run.tool(["tools/qwen4_split_gguf.py", "--gguf", files["shard1"], "--out", tmp, *q.gguf_split_args(quant)], "the main layers")
+        run.tool(["tools/qwen4_split_gguf.py", "--gguf", files["shard1"], "--out", tmp, *q.gguf_split_args(_base(quant)),
+                  *(["--without-experts"] if quant == NVFP4 else [])], "the main layers")
         os.replace(tmp, trunk)
-    if not _indexed(pack):
+    if quant == NVFP4 and not (_indexed(pack) and (pack / "experts.bin").is_file()):
+        run.step("The experts in RTX 50's own format (about 21 GB, a few minutes)", 20)
+        tmp = pack.with_name("pack.part")
+        shutil.rmtree(tmp, ignore_errors=True)
+        source = list(dict.fromkeys(Path(p).parent for role, p in files.items() if role.startswith("experts")))
+        run.tool(["tools/qwen4_nvfp4_pack.py", "--dense-gguf", trunk, "--out", tmp, "--model", *source], "the experts")
+        run.tool(["tools/qwen4_nvfp4_pack.py", "--check", "--out", tmp, "--model", *source], "the experts' check")
+        shutil.rmtree(pack, ignore_errors=True)
+        os.replace(tmp, pack)
+    if quant != NVFP4 and not _indexed(pack):
         run.step("The experts' index and the tokenizer", 55)
         run.tool(["tools/iq_pack.py", "--gguf", trunk, "--out", pack, "--compat-bf16"], "the experts' index")
     mtp_ok = (mtp / "dense.bin").is_file()
@@ -77,8 +115,9 @@ def launch(c) -> dict:
                               ram_gb=(c.hw.get("ram") or {}).get("total_gib"),
                               unified=BACKEND == "metal", backend=BACKEND)
     # the build in its own words: the server's rules for the draft layer, pictures and memory differ per build
-    config = {"arch": q.ARCH, q.BUILD_CONFIG_KEY: prep["quant"]}
-    if c.vals["mtp"]:
+    config = {"arch": q.ARCH, q.BUILD_CONFIG_KEY: _base(prep["quant"])}
+    if c.vals.get("drafting", "mtp") != "off":
+        # with DFlash 2 too: the layer drafts when DFlash 2 cannot (drafting.decide)
         # a layer that was never made is named too: the server then starts without it and says so
         # auto: a card with no room for the layer starts without it (server.nodraft_retry_args)
         config.update({q.MTP_CONFIG_KEY: prep.get("mtp") or str(Path(prep["trunk"]).with_name(DRAFT_LAYER)),

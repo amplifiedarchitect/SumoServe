@@ -7,11 +7,13 @@ from pathlib import Path
 
 from .. import paths
 from . import linux_autostart as autostart
-from .posix import CHILD, Instance, end_tree, folder_window, nearest_folder, start_script, store_build
+from .posix import CHILD, Instance, end_tree, folder_window, nearest_folder, start_script
 
-__all__ = ["CHILD", "COMPUTER", "NAME", "TRAY", "Instance", "autostart", "end_tree", "open_url", "pick_folder", "start_update", "store_build"]
+__all__ = ["CHILD", "COMPUTER", "NAME", "TRAY", "Instance", "autostart", "end_tree", "open_url", "pick_folder", "server_env", "start_update", "store_build"]
 
 NAME, COMPUTER, TRAY = "Linux", "PC", "the notification area"
+APT_DIR = Path("/opt/sumoserve")               # where the .deb puts the app
+WSL_DRIVERS = Path("/usr/lib/wsl/drivers")
 
 # The new folder is whole before the one that runs stops; until then nothing of it changes.
 UPDATE = """set -eu
@@ -29,7 +31,21 @@ setsid "$app/SumoServe" --background &
 """
 
 
+def store_build() -> bool:
+    return paths.APP_DIR == APT_DIR
+
+
+def server_env() -> dict:
+    """In WSL the Windows driver's own libraries come first: a Linux NVIDIA package beside them has another version's compiler, and the engine crashes in it."""
+    found = sorted(WSL_DRIVERS.glob("nv*/libnvidia-ptxjitcompiler.so.1"), key=lambda p: p.stat().st_mtime)
+    if not found:
+        return {}
+    return {"LD_LIBRARY_PATH": os.pathsep.join(filter(None, [str(found[-1].parent), os.environ.get("LD_LIBRARY_PATH")]))}
+
+
 def open_url(url: str) -> None:
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise OSError("this session has no desktop")
     subprocess.run(["xdg-open", url], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

@@ -40,6 +40,7 @@
 .sr-tip{position:fixed;z-index:80;max-width:340px;padding:10px 12px;border-radius:10px;background:var(--st-ink);
   color:var(--st-bg);font-size:var(--st-fs-sm);line-height:1.45;box-shadow:var(--st-sh-pop);pointer-events:none}
 [data-theme="dark"] .sr-tip{background:#f5f7fa;color:#0e1116}
+.sr-tip div + div{margin-top:6px}
 .sr-tip table{border-collapse:collapse;margin-top:6px;font-size:12px}
 .sr-tip td{padding:1px 8px 1px 0}
 
@@ -173,10 +174,15 @@
 .sr-row label{font-size:var(--st-fs-md);display:flex;align-items:center;flex-wrap:wrap;gap:0}
 .sr-row .st-input{height:36px;width:100%;box-sizing:border-box}
 .sr-row .sr-note{grid-column:1/-1}
-.sr-row .sr-tag,.sr-model .sr-tag{margin-left:8px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:6px;
+.sr-row .sr-tag,.sr-model .sr-tag,.sr-models .sr-tag{margin-left:8px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:6px;
   background:var(--st-surface-2);color:var(--st-ink-muted);border:1px solid var(--st-line-soft)}
 .sr-row[data-dirty="true"] label::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--st-accent);margin-right:8px}
 .sr-row[data-error] .st-input{border-color:var(--sr-bad)}
+.sr-drafter{grid-column:1/-1}
+.sr-drafter:empty{display:none}
+.sr-drafter .sr-model-line{align-items:center}
+.sr-drafter .sr-note,.sr-drafter__bar{flex:1;min-width:0}
+.sr-drafter__bar .st-progress{height:6px;margin-bottom:4px}
 .sr-row .sr-err{grid-column:1/-1;color:var(--sr-bad);font-size:var(--st-fs-xs);margin-top:-4px}
 .sr-row .st-toggle{justify-self:end}
 .sr-drawer__foot{display:flex;align-items:center;gap:var(--st-s-3);padding:var(--st-s-4) var(--st-s-6);
@@ -221,8 +227,16 @@
 .sr-models .sr-model-btn{height:28px;padding:0 10px}
 .sr-models td.sr-btn-cell{width:1%}
 .sr-models td.sr-btn-cell .sr-model-btn{width:100%}
-.sr-models tr.sr-fam td{text-align:left;padding-top:var(--st-s-4);border-bottom:1px solid var(--st-line)}
-.sr-models tr.sr-fam .muted{margin-left:8px;font-size:var(--st-fs-sm)}
+/* a family: a title band with room above it, its builds set in under it */
+.sr-models tr.sr-fam td{text-align:left;padding:10px 12px;border-top:18px solid var(--st-surface);border-bottom:0;background:var(--st-accent-tint);
+  background-clip:padding-box;box-shadow:inset 3px 0 0 var(--st-accent);white-space:normal}
+.sr-models tr.sr-fam b{font-size:var(--st-fs-lg);font-weight:var(--st-fw-bold)}
+.sr-models tr.sr-fam .muted{margin-left:10px;font-size:var(--st-fs-sm)}
+.sr-models tr.sr-build td:first-child{padding-left:20px}
+.sr-models .sr-tied{white-space:nowrap}
+.sr-models tr:has(+ .sr-fam) td{border-bottom:0}
+.sr-model-line optgroup{color:var(--st-accent-text)}
+.sr-model-line option{color:var(--st-ink)}
 .sr-models tr.sr-dl td{text-align:left;padding-top:0;white-space:normal}
 .sr-models tr.sr-dl .st-progress{height:6px;margin-bottom:4px}
 /* the Benchmark tab (web/bench.js) */

@@ -41,12 +41,14 @@ SCHEMA = [
     dict(key="vision", group="model", label="Read pictures", kind="bool", default=True, restart=True,
          help="Lets the model look at pictures you attach. The picture reader runs on the processor and takes "
               "extra RAM while the model is loaded."),
-    dict(key="mtp", group="model", label="Draft layer (faster writing)", kind="bool", default=True, restart=True,
-         help="A small additional layer predicts the next few words and the model verifies them, which speeds up responses. "
-              "Off: about 1 GB less graphics memory, slower writing."),
+    dict(key="drafting", group="model", label="Drafting (faster writing)", kind="choice", default="mtp", restart=True,
+         choices=[("mtp", "MTP (default)"), ("dflash2", "DFlash 2"), ("off", "Off")],
+         help="A drafter predicts the next few words and the model verifies them, which speeds up responses. MTP is the "
+              "model's own draft layer. DFlash 2, for Qwen4 on RTX cards, is faster for code and JSON and slightly slower "
+              "for chat; it downloads once (0.79 GB). Off: less graphics memory, slower writing."),
     dict(key="mtp_spec", group="model", label="Draft words per check", kind="int", default=3, min=1, max=4,
          restart=True,
-         help="How many words the draft layer predicts before the model verifies them (1-4). Higher values can be faster "
+         help="For MTP: how many words it predicts before the model verifies them (1-4). Higher values can be faster "
               "when the predictions are accurate and slower when they are not."),
     dict(key="reasoning_budget_tokens", group="model", label="Thinking limit (tokens)", kind="int", default=0,
          min=0, restart=True,
@@ -164,7 +166,7 @@ def defaults() -> dict:
 def _read() -> dict:
     try:
         d = json.loads(paths.steady(lambda: paths.SETTINGS.read_text(encoding="utf-8")))
-        return d if isinstance(d, dict) else {}
+        return _today(d) if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -172,6 +174,16 @@ def _read() -> dict:
 def _write(d: dict) -> None:
     paths.ensure_data_dirs()
     paths.put(paths.SETTINGS, json.dumps(d, indent=1))
+
+
+def _today(d: dict) -> dict:
+    """The file with an older setting under its new name: "mtp" (on or off) is now a choice of "drafting"."""
+    own = d.get("values")
+    if isinstance(own, dict) and "mtp" in own:
+        layer = own.pop("mtp")
+        if layer is False:
+            own.setdefault("drafting", "off")
+    return d
 
 
 def load() -> dict:

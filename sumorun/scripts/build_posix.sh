@@ -6,7 +6,7 @@
 # steps: runtime launcher engine stage, and pack on Linux (default: all; an x64 Mac has no engine of its own). JOBS (2) compilers run at once.
 #   Mac    needs Xcode's command line tools, uv, cmake and ninja on PATH, and Apple's metal-cpp headers in METAL_CPP_DIR.
 #          sign_mac.sh signs the app and makes the disk image.
-#   Linux  runs inside linux_root.sh, which brings all it needs. pack makes the archive people download.
+#   Linux  runs inside linux_root.sh, which brings all it needs. pack makes the .deb.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 target=${1:-} && shift || true
@@ -112,9 +112,22 @@ stage() {
 }
 
 pack() {
-  local archive=$out/SumoServe-$version-$target.tar.xz
-  tar --sort=name --owner=0 --group=0 -C "$out/dist" -cf - SumoServe | xz -6 -T "${JOBS:-2}" > "$archive"
-  cp "$out/dist/manifest.json" "$archive.json"
+  local package=$out/SumoServe-$version-amd64.deb root=$out/package from=sumorun/installer/linux
+  rm -rf "$root"
+  mkdir -p "$root"/{DEBIAN,opt,usr/bin}
+  cp -al "$out/dist/SumoServe" "$root/opt/sumoserve"
+  install -D -m 644 -t "$root/opt/sumoserve/apt" $from/sumo.sources $from/sumo-archive-keyring.gpg
+  ln -s /opt/sumoserve/SumoServe "$root/usr/bin/sumoserve"
+  install -D -m 644 -t "$root/usr/share/applications" $from/sumoserve.desktop
+  install -D -m 644 -t "$root/usr/lib/systemd/user" $from/sumoserve.service
+  install -D -m 644 sumorun/assets/build/sumorun-mark.png "$root/usr/share/icons/hicolor/256x256/apps/sumoserve.png"
+  install -D -m 644 LICENSE.md "$root/usr/share/doc/sumoserve/copyright"
+  install -m 755 -t "$root/DEBIAN" $from/prerm $from/postinst $from/postrm
+  chmod -R u+rwX,go+rX,go-w "$root/opt"
+  sed "s/@VERSION@/$version/; s/@SIZE@/$(du -sk --apparent-size "$root/opt" | cut -f1)/" $from/control.in > "$root/DEBIAN/control"
+  taskset -c "0-$((${JOBS:-2} - 1))" dpkg-deb --root-owner-group -Zxz -z6 --build "$root" "$package"
+  cp "$out/dist/manifest.json" "$package.json"
+  rm -rf "$root"
 }
 
 (( $# )) || { set -- runtime launcher engine stage; [[ $system == mac ]] || set -- "$@" pack; }

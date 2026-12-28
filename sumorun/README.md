@@ -43,7 +43,7 @@ Engine tests: `python3 engine/metal/tests/test_kv_cpu.py` runs the context memor
 ## Build (Linux, on any x64 Linux, from the repo root)
 
 `SUMOSERVE_LINUX_TOOLS=<folder> sumorun/scripts/linux_root.sh sumorun/scripts/build_posix.sh linux-x64` makes
-`build/linux-x64/SumoServe-<version>-linux-x64.tar.xz`, with both engines (CUDA 13, and CUDA 12.9 for the GTX 10 series). The compilers and
+`build/linux-x64/SumoServe-<version>-amd64.deb`, with both engines (CUDA 13, and CUDA 12.9 for the GTX 10 series). The compilers and
 the small Ubuntu it is built in are fetched once into that folder.
 
 ## Release
