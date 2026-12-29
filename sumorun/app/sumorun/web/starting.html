@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- SumoServe: what a start shows until its page answers. Copyright Efficiency Solutions LLC. PolyForm Shield License 1.0.0. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SumoServe&#8203;</title>
+<link rel="icon" href="web/sumorun-icon.png" type="image/png">
+<link rel="stylesheet" href="web/tokens.css">
+<link rel="stylesheet" href="web/components.css">
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--st-bg);color:var(--st-ink);font-family:var(--st-font)}
+  .wrap{width:min(620px,92vw)}
+  .brand{display:flex;align-items:center;gap:14px;margin-bottom:var(--st-s-6)}
+  .brand img{width:64px;height:64px;object-fit:contain}
+  .brand h1{margin:0;font-size:28px} .brand p{margin:2px 0 0;color:var(--st-ink-muted)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap" role="status">
+  <div class="brand"><img src="web/sumorun-mark.png" alt=""><div><h1 id="title">SumoServe is starting</h1>
+    <p id="sub">This page opens by itself in a moment.</p></div></div>
+  <div class="st-progress" id="prog" data-indeterminate><div class="st-progress__bar" style="width:35%"></div></div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const WORDS = {updating: "SumoServe is updating", restarting: "SumoServe is restarting", stopping: "SumoServe is stopping",
+  stopped: "SumoServe has stopped", error: "SumoServe has a problem"};
+let missed = 0, url = "";
+function say(title, sub, busy) { $("title").textContent = title; $("sub").textContent = sub; $("prog").hidden = !busy; }
+async function tick() {
+  try {
+    const s = await (await fetch("status", {cache: "no-store"})).json();
+    missed = 0;
+    url = s.url;
+    if (s.go) return location.replace(url);
+    const ended = s.phase === "error" || s.phase === "stopped";
+    say(WORDS[s.phase] || "SumoServe is starting", ended ? s.detail || "Open SumoServe to start it again." : "This page opens by itself in a moment.", !ended);
+  } catch (e) {
+    // an update ends the program that answers here: the new one answers at the page's own address
+    if (url && await fetch(`${url}health`, {mode: "no-cors"}).catch(() => null)) return location.replace(url);
+    if (++missed > 5) say("SumoServe is not running", "Open SumoServe to start it.", false);
+  }
+  setTimeout(tick, 400);
+}
+tick();
+</script>
+</body>
+</html>

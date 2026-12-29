@@ -5,7 +5,8 @@
     Instance             one SumoServe at a time, and the request to stop it
     autostart            the start at sign-in: apply(on), state()
     pick_folder          the system's own folder window; RuntimeError("busy") while one is open
-    open_url             the default browser; OSError when this session has none
+    open_url             Sumo when it is installed (Windows), else the default browser; OSError when this session has none
+    show_tab             the browser tab with this mark in its title comes to the front (Windows); False when none is open
     CHILD, end_tree      how a program is started without a window, and ended with everything it started
     store_build          a store (apt on Linux) installed this copy and updates it
     server_env           what the server needs in its environment on this system

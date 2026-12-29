@@ -2,6 +2,14 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.11
+
+- **Fixed: one click, one tab.** Clicking the SumoServe icon several times while it started opened a tab for each click. Now one page opens, however often you click, and a click while it is open brings that tab to the front.
+- **Fixed: the page opens at once.** It says that SumoServe is starting, then becomes the page.
+- **Fixed: the page opens in Sumo** when Sumo is installed.
+- **Fixed: Skip works while a model downloads.** It ends the download and starts SumoServe without a model. What was downloaded is kept for later.
+- **Fixed: the installer shows Skip** on its model page. Before, it was the last entry of the model list.
+
 ## 0.1.9
 
 - **SumoServe for Linux.** Ubuntu 22.04, Debian 12 or newer. It installs and updates through apt, and also runs on a server without a desktop, as a service.

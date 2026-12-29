@@ -86,6 +86,8 @@ def fetch(url: str, dest: Path, size: int, digest: str, progress=None, stop=None
                         chunk = r.read(step)
                         if not chunk:
                             break
+                        if stop and stop():       # asked while it waited: nothing is written after a stop
+                            raise InterruptedError("download stopped")
                         f.write(chunk)
                         have += len(chunk)
                         if have > size:
@@ -97,6 +99,8 @@ def fetch(url: str, dest: Path, size: int, digest: str, progress=None, stop=None
         except (InterruptedError, PermissionError):
             raise
         except OSError as e:
+            if stop and stop():
+                raise InterruptedError("download stopped") from e
             tries += 1
             if tries > 8:
                 raise OSError(f"the download of {dest.name} failed repeatedly: {e}") from e

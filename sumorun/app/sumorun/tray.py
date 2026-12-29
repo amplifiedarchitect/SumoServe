@@ -77,7 +77,7 @@ class Tray:
                 pass
 
     def open(self, icon=None, item=None):
-        threading.Thread(target=self.host.open_page, daemon=True).start()
+        threading.Thread(target=self.host.show_page, daemon=True).start()
 
     def update(self, icon=None, item=None):
         threading.Thread(target=self.host.restart_to_update, daemon=True).start()

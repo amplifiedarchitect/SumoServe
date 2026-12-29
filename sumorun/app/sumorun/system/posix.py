@@ -45,6 +45,13 @@ class Instance:
         signal.signal(signal.SIGINT, signal.default_int_handler)
         return True
 
+    def ask_page(self, quiet: bool = False) -> bool:
+        """Windows' only: here a second start opens the page itself."""
+        return False
+
+    def wait_page(self) -> bool:
+        return False
+
     def wait_stop(self) -> None:
         while os.read(self.signals, 1)[0] != signal.SIGTERM:
             pass

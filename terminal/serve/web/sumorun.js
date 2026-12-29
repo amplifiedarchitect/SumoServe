@@ -14,6 +14,8 @@ const SumoServe = (() => {
   let offline = false;
   let lastM = null;
   const LOAD_KEY = "sumorun.loadSecs";
+  // a mark that nobody sees: by it SumoServe finds this tab when its icon is clicked (sumorun/front.py)
+  if (["127.0.0.1", "localhost"].includes(location.hostname)) document.title += "\u200b";
 
   // ------------------------------------------------------------------ helpers
   const schemaOf = (k) => (st && st.schema.find((s) => s.key === k)) || null;

@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Setting up SumoServe</title>
+<title>Setting up SumoServe&#8203;</title>
 <link rel="icon" href="web/sumorun-icon.png" type="image/png">
 <link rel="stylesheet" href="web/tokens.css">
 <link rel="stylesheet" href="web/components.css">
@@ -35,6 +35,7 @@
     white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
   .hw{font-size:var(--st-fs-xs);color:var(--st-ink-muted);margin-top:var(--st-s-3)}
   .muted{color:var(--st-ink-muted)} .small{font-size:var(--st-fs-xs)}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -123,7 +124,7 @@ async function tick() {
   const refused = !!s.error && s.error.startsWith("Your PC");
   const needAsk = s.needs === "model" || (!!s.error && s.step <= 2 && !refused);
   $("ask").hidden = $("go").hidden = !needAsk;
-  $("foot").hidden = !(needAsk || s.error);
+  $("foot").hidden = !(needAsk || s.error || (s.step <= 2 && !s.done));      // Skip also ends a download
   if (needAsk && !asked) {
     asked = true;
     models = s.models || [];
@@ -187,7 +188,11 @@ $("go").onclick = async () => {
 };
 $("skip").onclick = async () => {
   $("skip").disabled = true;
-  try { await fetch("setup/skip", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}); } finally { $("skip").disabled = false; }
+  $("skip").textContent = "Skipping…";
+  try {
+    const r = await fetch("setup/skip", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+    if (!r.ok) { const b = await r.json().catch(() => ({})); say((b.error || {}).message || `HTTP ${r.status}`); }
+  } catch (e) {} finally { $("skip").disabled = false; $("skip").textContent = "Skip"; }
 };
 tick();
 </script>

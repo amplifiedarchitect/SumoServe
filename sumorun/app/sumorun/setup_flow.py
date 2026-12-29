@@ -25,6 +25,7 @@ class Setup:
         self.lock = threading.Lock()
         self.thread = None
         self._stop = False
+        self._left = None                        # the thread whose work the person skipped
 
     # ------------------------------------------------------------------ state
     def set(self, **kw):
@@ -46,11 +47,24 @@ class Setup:
         self.thread = threading.Thread(target=self._run, daemon=True, name="sumorun-setup")
         self.thread.start()
 
+    def _stopped(self) -> bool:
+        return self._stop or threading.current_thread() is self._left
+
+    def _go_on(self) -> None:
+        if self._stopped():
+            raise InterruptedError("setup stopped")
+
     def skip(self) -> bool:
-        """No model now: SumoServe starts without one, and its settings bring one later. After a model switch that
-        failed: back to the model before, while its files are here."""
+        """No model now: SumoServe starts without one, and its settings bring one later. A download that runs ends, and what
+        it has stays for the next try; only the model's preparation is not left. After a model switch that failed: back to
+        the model before, while its files are here."""
         if self.thread and self.thread.is_alive():
-            return False
+            with self.lock:
+                if self.state["step"] > 2:
+                    return False
+                self._left = self.thread
+            self.thread.join(3)                  # a download that hangs ends later, and writes nothing more
+            self.thread = None
         info = settings.setup_info()
         before = models.CATALOG.get(info.get("switched_from") or "")
         if before and switch.complete(before, switch.on_disk(before, info)):
@@ -66,7 +80,8 @@ class Setup:
         try:
             self._work()
         except Exception as e:  # noqa: BLE001 - shown on the page, never a crash of the app
-            self.set(error=str(e) or type(e).__name__)
+            if threading.current_thread() is not self._left:
+                self.set(error=str(e) or type(e).__name__)
 
     def _work(self):
         info = settings.setup_info()
@@ -105,6 +120,7 @@ class Setup:
         self._engine(model, hw)
         if len(files) < len(model["files"]):
             files = self._download(model, switch.own_folders(info)[0], files)
+        self._go_on()
         settings.save_setup(files=files)
 
         # 2. every file checked against its SHA-256 (cached by path, size and time)
@@ -122,7 +138,11 @@ class Setup:
             key = f"{p}|{st.st_size}|{int(st.st_mtime)}"
             if cache.get(key) != f["sha256"]:
                 self.set(detail=f"{p.name} ({f['bytes'] / 1e9:.1f} GB)")
-                got = download.sha256(p, lambda d, t, b=base: self.set(pct=100 * (b + d) / total))
+
+                def read(done, size, b=base):
+                    self._go_on()
+                    self.set(pct=100 * (b + done) / total)
+                got = download.sha256(p, read)
                 if got != f["sha256"]:
                     raise RuntimeError(f"{p.name} is not the file SumoServe expects (its SHA-256 differs): it may be "
                                        f"damaged or another version. Download it again, or choose another folder.")
@@ -133,7 +153,9 @@ class Setup:
             self.set(pct=100 * base / total)
 
         # 3. the prepared files
-        self.set(step=3, pct=0)
+        with self.lock:                          # from here on Skip is refused
+            self._go_on()
+            self.state.update(step=3, pct=0)
         prepared = self._prepare(model, files, prep_dir)
         picked = hardware.pick(hw)
         settings.save_setup(prepared=prepared, prep_dir=str(prep_dir), prep_base=str(switch.prep_bases(info)[0]), picked=picked,
@@ -181,9 +203,11 @@ class Setup:
                          detail=f"Downloading {f['name']}: {done / 1e9:.1f} of {size / 1e9:.1f} GB{speed}")
 
             def checking(done, size, b=base):
+                self._go_on()
                 self.set(pct=100 * (b + size) / total, detail=f"Checking {f['name']}: {100 * done / size:.0f}%")
             out[f["role"]] = str(download.fetch(models.url(model, f), into / f["name"], f["bytes"], f["sha256"],
-                                                progress=prog, stop=lambda: self._stop, checking=checking))
+                                                progress=prog, stop=self._stopped, checking=checking))
+            self._go_on()
             switch.note_fetched(out[f["role"]])
             base += f["bytes"]
         return out
@@ -219,7 +243,7 @@ class Setup:
             self.set(pct=100 * done / size, detail=f"Downloading the engine: {done / 1e6:.0f} of {size / 1e6:.0f} MB")
         self.set(step=1, pct=0, detail="Downloading the engine")
         try:
-            got = components.get([cid], progress=prog, stop=lambda: self._stop)
+            got = components.get([cid], progress=prog, stop=self._stopped)
         except (OSError, ValueError):
             if not have:
                 raise

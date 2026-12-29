@@ -28,6 +28,17 @@ def _web():
     return paths.SERVER_DIR / "serve" / "web"
 
 
+def web_file(path: str) -> tuple[bytes, str] | None:
+    """A page's own file (its styles, pictures, and the font that tokens.css asks for as ../fonts/), and its kind."""
+    if not path.startswith(("/web/", "/fonts/")):
+        return None
+    root = _web().resolve()
+    f = (root / path.removeprefix("/web/").lstrip("/")).resolve()
+    if root not in f.parents or not f.is_file():
+        return None
+    return f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+
+
 def _handler(setup, on_retry=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -58,10 +69,8 @@ def _handler(setup, on_retry=None):
                                   "model": info.get("model"), "model_dir": str(switch.own_folders(info)[0])}
                 snap["version"] = __version__
                 return self._json(200, snap)
-            if path.startswith(("/web/", "/fonts/")):                # the page's files and its font (tokens.css: ../fonts/)
-                f = (_web() / path[1:].split("/", 1)[1]).resolve() if path.startswith("/web/") else (_web() / path[1:]).resolve()
-                if _web().resolve() in f.parents and f.is_file():
-                    return self._send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+            if found := web_file(path):
+                return self._send(200, *found)
             self._json(404, {"error": {"message": "not found"}})
 
         def do_POST(self):
@@ -92,7 +101,7 @@ def _handler(setup, on_retry=None):
                 return self._json(202, {"started": True})
             if self.path.split("?")[0] == "/setup/skip":
                 if not setup.skip():
-                    return self._json(409, {"error": {"message": "SumoServe is working on the model."}})
+                    return self._json(409, {"error": {"message": "SumoServe is preparing the model. This step can't be skipped."}})
                 return self._json(202, {"skipped": True})
             if self.path.split("?")[0] == "/setup/pick-folder":
                 try:

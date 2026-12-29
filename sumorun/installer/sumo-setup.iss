@@ -267,6 +267,8 @@ Type: dirifempty; Name: "{app}"
 var
   RunTermsPage, ModelPage: TWizardPage;
   ModelBox: TNewComboBox;
+  ModelSkip: TNewCheckBox;
+  ModelButton: TNewButton;
   ModelAbout, ModelSpace: TNewStaticText;
   ModelDir: TEdit;
   ModelIds, ModelTexts, ModelFiles: TStringList;
@@ -598,15 +600,32 @@ begin
     ModelAbout.Caption := ModelTexts[ModelAt()]
   else
     ModelAbout.Caption := 'SumoServe asks for a model when it first starts. It also downloads models later, in its settings.';
+  ModelSkip.Checked := ModelAt() < 0;
+  ModelDir.Enabled := not ModelSkip.Checked;
+  ModelButton.Enabled := not ModelSkip.Checked;
   Need := ModelNeeds(Text);
   Free := ModelFree();
-  if Free < 0 then
+  if ModelSkip.Checked then
+    ModelSpace.Caption := ''
+  else if Free < 0 then
     ModelSpace.Caption := 'This folder is not on a drive of this PC.'
   else begin
     if Free < Need then
       Text := 'Not enough space. ' + Text;
     ModelSpace.Caption := Text + IntToStr(Free) + ' GB free on ' + ExtractFileDrive(ModelDir.Text) + '.';
   end;
+end;
+
+{ "Skip" is the list's last entry, where a person sees it }
+procedure SkipClicked(Sender: TObject);
+begin
+  if ModelSkip.Checked = (ModelAt() < 0) then
+    exit;
+  if ModelSkip.Checked then
+    ModelBox.ItemIndex := ModelBox.Items.Count - 1
+  else
+    ModelBox.ItemIndex := 0;
+  ModelChanged(nil);
 end;
 
 procedure ModelBrowse(Sender: TObject);
@@ -631,8 +650,6 @@ begin
 end;
 
 procedure CreateModelPage();
-var
-  Button: TNewButton;
 begin
   ModelIds := TStringList.Create;
   ModelTexts := TStringList.Create;
@@ -647,23 +664,30 @@ begin
   ModelBox.OnChange := @ModelChanged;
   ModelAbout := ModelLabel('', ScaleY(48), ScaleY(48));
   ModelLabel('Folder for the model (any drive):', ScaleY(104), ScaleY(16));
-  Button := TNewButton.Create(ModelPage);
-  Button.Parent := ModelPage.Surface;
-  Button.Caption := 'Browse...';
-  Button.Width := ScaleX(80);
-  Button.Height := ScaleY(25);
-  Button.Left := ModelPage.SurfaceWidth - Button.Width;
-  Button.Top := ScaleY(121);
-  Button.OnClick := @ModelBrowse;
+  ModelButton := TNewButton.Create(ModelPage);
+  ModelButton.Parent := ModelPage.Surface;
+  ModelButton.Caption := 'Browse...';
+  ModelButton.Width := ScaleX(80);
+  ModelButton.Height := ScaleY(25);
+  ModelButton.Left := ModelPage.SurfaceWidth - ModelButton.Width;
+  ModelButton.Top := ScaleY(121);
+  ModelButton.OnClick := @ModelBrowse;
   ModelDir := TEdit.Create(ModelPage);
   ModelDir.Parent := ModelPage.Surface;
   ModelDir.Top := ScaleY(122);
-  ModelDir.Width := Button.Left - ScaleX(8);
+  ModelDir.Width := ModelButton.Left - ScaleX(8);
   { a silent install takes it from the command line: /ModelDir= }
   ModelDir.Text := ExpandConstant('{param:ModelDir|' + GetPreviousData('ModelDir', DataDir() + '\models') + '}');
   ModelDir.OnChange := @ModelChanged;
   ModelSpace := ModelLabel('', ScaleY(152), ScaleY(32));
-  ModelLabel('SumoServe downloads the model when it first starts and sets it up by itself.', ScaleY(192), ScaleY(32));
+  ModelLabel('SumoServe downloads the model when it first starts and sets it up by itself.', ScaleY(192), ScaleY(18));
+  ModelSkip := TNewCheckBox.Create(ModelPage);
+  ModelSkip.Parent := ModelPage.Surface;
+  ModelSkip.Top := ScaleY(218);
+  ModelSkip.Width := ModelPage.SurfaceWidth;
+  ModelSkip.Height := ScaleY(20);
+  ModelSkip.Caption := 'Skip the model for now';
+  ModelSkip.OnClick := @SkipClicked;
 end;
 
 { The list is filled when the page is first shown: it depends on the card, and asking for that takes a moment }
@@ -706,6 +730,8 @@ var
 begin
   Result := True;
   if CurPageID = ModelPage.ID then begin
+    if ModelAt() < 0 then
+      exit;
     Free := ModelFree();
     Need := ModelNeeds(Text);
     if (Free < 0) or (Pos(':\', ModelDir.Text) <> 2) then begin

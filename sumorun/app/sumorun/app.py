@@ -1,6 +1,7 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """Opening SumoServe (Start menu, desktop icon): the server not running = start it in the background (no window)
-and open the page in the default browser when it answers; already running = open the page. One instance only.
+and open the page; already running = show the page. One instance only, and on Windows one page: a second start asks the
+first one to show it (Host.show_page) and opens nothing itself.
 
     SumoServe.exe               start or open
     SumoServe.exe --background  start without opening the page (Start with Windows)
@@ -31,7 +32,7 @@ def _known_port() -> int:
 
 def _open(port: int) -> None:
     h = Host.__new__(Host)                       # just the page opener, no host state
-    h.port, h.opened = port, []
+    h.port, h.opened, h.front = port, [], None
     h.write_state = lambda: None
     Host.open_page(h)
 
@@ -62,22 +63,19 @@ def main(argv=None) -> int:
     if "--stop" in argv:
         return 0 if system.Instance().stop_running() else 1
 
-    port = _known_port()
-    h = health(port)
-    if h and h.get("service") == SERVICE:                        # running: open the page
-        if not background:
-            _open(port)
-        return 0
-
     instance = system.Instance()
-    if not instance.take():                                      # another start is under way: wait for its page
-        for _ in range(360):
-            port = _known_port()
-            if health(port):
-                if not background:
-                    _open(port)
-                return 0
-            time.sleep(0.5)
+    for _ in range(360):
+        if instance.ask_page(background):                        # the one that runs, or is starting, shows its page
+            return 0
+        port = _known_port()
+        if (health(port) or {}).get("service") == SERVICE:       # running, and not to be asked: open the page
+            if not background:
+                _open(port)
+            return 0
+        if instance.take():
+            break
+        time.sleep(0.5)                                          # another start is under way
+    else:
         return 0
 
     log("SumoServe starting", "(background)" if background else "")
@@ -91,9 +89,15 @@ def main(argv=None) -> int:
         log("stop asked (--stop)")
         tray.stop()
 
+    def watch_page():
+        while instance.wait_page():
+            host.show_page()
+
     def started():
+        host.open_front()
         threading.Thread(target=host.run, args=(not background,), daemon=True, name="sumorun-host").start()
         threading.Thread(target=watch_stop, daemon=True, name="sumorun-stop-watch").start()
+        threading.Thread(target=watch_page, daemon=True, name="sumorun-page-watch").start()
 
     try:
         tray.run(started)

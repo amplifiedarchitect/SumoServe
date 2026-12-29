@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import SERVICE, components, models, paths, runcfg, settings, setup_flow, switch, system, updates
+from . import SERVICE, components, front, models, paths, runcfg, settings, setup_flow, switch, system, updates
 
 RESTART_CODE = 75
 
@@ -55,7 +55,9 @@ class Host:
         self.crashes = []
         self.tray_hwnd = 0
         self.opened = []                       # pages opened (tests read this from state.json)
+        self.front = None                      # front.py, on Windows
         self._lock = threading.Lock()
+        self._page = threading.Lock()
 
     # ------------------------------------------------------------------ state
     def set_phase(self, phase: str, detail: str = ""):
@@ -66,6 +68,7 @@ class Host:
     def write_state(self):
         st = {"pid": os.getpid(), "server_pid": self.proc.pid if self.proc else None, "port": self.port,
               "phase": self.phase, "detail": self.detail, "tray_hwnd": self.tray_hwnd, "opened": self.opened[-5:],
+              "front": self.front.server_port if self.front is not None else None,
               "model": self.health.get("model"), "loaded": self.health.get("loaded"),
               "max_context": self.health.get("max_context"), "at": time.time()}
         try:
@@ -76,15 +79,38 @@ class Host:
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/"
 
+    def answers(self) -> bool:
+        """The page's own address answers now."""
+        p = self.proc
+        return self.setup_server is not None or (self.phase in ("loading", "ready") and p is not None and p.poll() is None)
+
+    def open_front(self) -> None:
+        if system.NAME != "Windows":
+            return
+        try:
+            self.front = front.start(self)
+        except OSError as e:                                 # without it the page opens when the server answers
+            log("the start page has no address:", repr(e))
+
+    def show_page(self) -> None:
+        """The person asked for the page. One that is on its way or open is enough: it comes to the front."""
+        with self._page:
+            f = self.front
+            if f is not None and (f.on_its_way() or ((self.answers() or f.watched()) and system.show_tab(front.MARK))):
+                return
+            self.open_page()
+
     def open_page(self):
         u = self.url()
         self.opened.append({"url": u, "at": time.time()})
         self.write_state()
         log("open page", u)
         if os.environ.get("SUMORUN_NO_BROWSER") == "1":      # tests: nothing opens on anyone's screen
+            if self.front is not None:
+                self.front.opening()
             return
         try:
-            system.open_url(u)
+            system.open_url(self.front.opening() if self.front is not None else u)
         except (OSError, subprocess.SubprocessError) as e:
             log("could not open the browser:", e)
             if sys.stdout and sys.stdout.isatty():
@@ -137,6 +163,10 @@ class Host:
 
     def _run(self, open_when_ready: bool):
         paths.ensure_data_dirs()
+        self.write_state()                         # the last run's word is not this one's
+        if self.front is not None and open_when_ready and settings.load()["values"].get("open_page_on_start", True):
+            self.show_page()                       # at once: it says that SumoServe is starting, then becomes the page
+            open_when_ready = False
         updates.after_start()
         self._remove()                             # a removal the last run did not finish
         self._components()
@@ -267,8 +297,8 @@ class Host:
                 self.health = h
                 if self.phase in ("starting", "restarting"):
                     if load and vals["load_on_start"] and not h.get("loaded") and not h.get("no_model"):
-                        self._load(vals)
                         self.set_phase("loading", "Loading the model")
+                        self._load(vals)
                     else:
                         self.set_phase("ready")
                     if open_when_ready and vals.get("open_page_on_start", True):
