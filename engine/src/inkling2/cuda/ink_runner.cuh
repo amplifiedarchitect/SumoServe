@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_runner.cuh - Complete 48-Visit Inkling-2-Mini CUDA Runner (B=1..64, Tree-16, Full CUDA Graph, sm_70..sm_121a)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_attn.cuh"

@@ -1,4 +1,4 @@
-// sumoserve/platform/vram_guard.hpp: the guard (driver query, WDDM / DXGI query, the throttle). MIT License, see LICENSE
+// sumoserve/platform/vram_guard.hpp: the guard (driver query, WDDM / DXGI query, the throttle). MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/platform/vram_guard.hpp"
 
 #include <atomic>

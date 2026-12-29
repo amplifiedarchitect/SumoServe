@@ -1,7 +1,7 @@
 // src/prefill/dense_fp4_tc.cu - Clean-room MIT Blackwell (sm_120a / sm_121a) mxf4nvf4 Tensor Core dense prefill.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Derived strictly from NVIDIA PTX ISA 8.7+ specification for block-scaled FP4 matrix multiply-accumulate:
 //   mma.sync.aligned.kind::mxf4nvf4.block_scale.scale_vec::4X.m16n8k64.row.col.f32.e2m1.e2m1.f32.ue4m3

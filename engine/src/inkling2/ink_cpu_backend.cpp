@@ -2,7 +2,7 @@
 // Implements 24->48 looped visits, AttnRes, 4x Rank-64 controllers, 4-tap static+dynamic ShortConv,
 // Paged SWA-1024 + Global KV (FP16/FP8), coalesced multi-slot MoE (SF4/MX8/paired-2-row S_K + SITU),
 // and embedded DSpark Block-8 Recurrent Markov drafter.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #define INKLING_DEFINE_STBI 1
 #include "ink_backend.h"
 #include "ink_cold_store.hpp"

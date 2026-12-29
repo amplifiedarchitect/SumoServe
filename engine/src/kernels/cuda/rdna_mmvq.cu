@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/cuda/rdna_mmvq.cu - RDNA3/RDNA3.5 (gfx1100..gfx1151) Wave32 multi-column decode GEMV & T=8..16 WMMA verify:

@@ -4,7 +4,7 @@
 // full-matrix / tiled dense prefill and batched decode GEMM.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // - Fast FP32 [T, K] -> contiguous E2M1 [T_pad, K/2] + swizzled 128x4 VEC16_UE4M3 activation quantizer
 //   with optional CUDA-Graph-safe dynamic global scale (zero-touch early exit when amax in [0.25, 2400]).

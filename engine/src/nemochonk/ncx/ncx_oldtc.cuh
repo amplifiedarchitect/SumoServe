@@ -7,7 +7,7 @@
 // (ncx_main.cu qlin / qlin_f32). Weights keep 11 significant bits (q * scale rounded once), activations 11 bits (bf16 values are exact in FP16 unless
 // their magnitude leaves [6e-5, 65504]; values above the range saturate).
 //
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 #include <cuda_fp16.h>
 

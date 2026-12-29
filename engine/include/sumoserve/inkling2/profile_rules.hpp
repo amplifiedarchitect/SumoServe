@@ -1,6 +1,6 @@
 // Ported from sumoserve-inkling2 by kuraneko1 (_ryu15_)
-// https://github.com/amplifiedarchitect/SumoServe (MIT License)
-// Credit: kuraneko1 (_ryu15_), amplifiedarchitect/SumoServe (MIT)
+// The project this engine is built on (MIT License)
+// Credit: kuraneko1 (_ryu15_), the project this engine is built on (MIT)
 // include/sumoserve/inkling2/profile_rules.hpp - two-axis (SM arch x VRAM residency regime) profile selection for sumoserve-inkling2.
 //
 // Keeps V100 (sm_70, 32 GB FullVram) and RTX 4070 (sm_89, 12 GB CoreResidentHybrid @ 65K/131K & TightHybrid @ 262K)

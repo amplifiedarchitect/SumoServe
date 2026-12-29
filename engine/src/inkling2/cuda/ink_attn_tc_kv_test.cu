@@ -2,7 +2,7 @@
 // against the old scalar kernel (k_ink_flash_gqa_splitk + merge) on the same bytes. FP8 and FP16 are in it as the untouched-path guard.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The KV is written by the engine's own writer (k_ink_kv_write), so the scales and the 4-bit packing are the real ones. Cases:
 //   - 32K / 128K / 262K keys, M = 1 (plain step) and M = 12 (verify tree), K8V8 and K8V4, normal data;

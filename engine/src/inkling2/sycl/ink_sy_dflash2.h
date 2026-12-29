@@ -6,7 +6,7 @@
 //   - Rank-256 bilinear candidate selector (exact top-16 + full-vocab softcapped tail confidence)
 //   - ceiling.py MoE expert-union adaptive draft width M* (1/4/6/8) + optional PLD suffix match
 //   - On-GPU greedy verification + exact lossless stochastic verification (Leviathan et al., 2023)
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <algorithm>

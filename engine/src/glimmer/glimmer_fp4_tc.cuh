@@ -3,7 +3,7 @@
 // Clean-room MIT Blackwell (sm_120a / sm_121a) native NVFP4 (qtype 40) Tensor Core GEMM.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Uses PTX ISA 8.7+ block-scaled FP4 matrix multiply-accumulate:
 //   mma.sync.aligned.kind::mxf4nvf4.block_scale.scale_vec::4X.m16n8k64.row.col.f32.e2m1.e2m1.f32.ue4m3

@@ -1,7 +1,7 @@
 // engine/src/inkling2/hip/ink_hip_df2.hip.h - DFlash 2 block-diffusion drafter for Inkling 2 Mini on the HIP backend (RDNA2 / RDNA3, wave32)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // A port of the CUDA drafter (cuda/ink_dflash2.cuh, ink_dflash2_kernels.cuh) to HIP. The drafter follows tjm8874's DFlash 2 implementation for the checkpoint
 // incoai/Inkling-2-Mini-DFlash2 (Apache-2.0); the selector and the top-16 extraction are adapted from it (MIT, notices/BASALT-MIT.txt).

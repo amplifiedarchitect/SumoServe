@@ -3,7 +3,7 @@
 // Clean-room MIT Universal 100.000% Exact 2-Stage Bit-Plane LM Head & Fast DFlash-2 Draft Top-16 Scorer.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Supports all 22 quantized GGUF formats (including Q3_K(11), IQ3_S(21), IQ4_XS(23), Q4_K(12),
 // Q5_K(13), Q6_K(14), Q8_0(8), NVFP4(40), Q2_K(10), Q4_0/1, Q5_0/1, IQ4_NL, MXFP4, Q2_0, IQ1/2/3).

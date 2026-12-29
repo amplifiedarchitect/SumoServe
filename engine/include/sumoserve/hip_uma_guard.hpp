@@ -1,7 +1,7 @@
 // include/sumoserve/hip_uma_guard.hpp - First-class AMD UMA / iGPU (gfx1103 780M, gfx1150 Strix Point 890M/880M,
 // gfx1151 Strix Halo) coherent GTT zero-copy allocation + <= 1.0s WDDM TDR / Linux amdgpu MES chunk guards.
 //
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <algorithm>

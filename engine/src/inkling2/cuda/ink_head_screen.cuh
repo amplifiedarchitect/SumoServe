@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_head_screen.cuh - INT8-screened exact top-128 of the head, one row (PERF-STEP lane, SUMOSERVE_INK_HEAD_SCREEN=1)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Plain decode needs, per step, the 128 best (id, softcapped logit) of the BF16 head's 200,058 logits and a finite flag. The full path reads the 883 MiB BF16 unembed
 // (0.55 ms) and then runs a three-kernel top-k (0.08 ms). This path reads the 460 MB INT8 screening index of the unembed (the exact Cauchy-Schwarz index that already

@@ -8,7 +8,7 @@
 //   - Windows WDDM TDR & Linux amdgpu MES <= 1.0s dispatch/chunk safety guard
 //   - B = 1..64 multi-request continuous batching, paged 64-tok SWA-1024 & Global KV (FP16 & FP8_E4M3)
 //   - Persistent on-GPU DSpark Block-8 Recurrent Markov drafter & GPU 23-layer BF16 Vision ViT
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 
 #define INKLING_NO_STBI_IMPL
 #include "ink_backend.h"

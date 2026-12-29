@@ -5,7 +5,7 @@
 //   - 4 target taps [5, 23, 41, final_norm] -> fc [2304, 9216] -> hidden_norm -> per-layer K/V into 2112 ring
 //   - Single-DRAM-pass Q8_ROW unembed screen -> exact Top-16 + exact full-vocab softcapped tail (m_t, l_t)
 //   - Sequential 7-step rank-256 bilinear candidate selector with exact calibrated confidence
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include <metal_stdlib>
 using namespace metal;
 

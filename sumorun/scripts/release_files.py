@@ -54,8 +54,21 @@ INSTALL = {
                "that archive's SHA-256 (written into the setup) and stops if it does not match.",
     "mac": "**Mac with Apple silicon (macOS 15 or newer):** open `{}` and drag SumoServe to Applications. It is signed by Efficiency "
            "Solutions LLC and checked by Apple.",
-    "linux": "**Linux (Ubuntu 22.04, Debian 12, or newer):** `sudo apt install ./{}`, then open SumoServe from the menu or run `sumoserve`. "
-             "Updates come through apt.",
+    "linux": """**Linux (Ubuntu 22.04, Debian 12, or newer):**
+
+  ```sh
+  curl -fsSL https://amplifiedarchitect.com/sumo/linux/sumo-archive-keyring.gpg | sudo tee /usr/share/keyrings/sumo-archive-keyring.gpg > /dev/null
+  sudo curl -fsSL -o /etc/apt/sources.list.d/sumo.sources https://amplifiedarchitect.com/sumo/linux/sumo.sources
+  sudo apt update && sudo apt install sumoserve
+  ```
+
+  Then open SumoServe from the menu, or run `sumoserve`. On a server without a desktop, run it as a service:
+
+  ```sh
+  systemctl --user enable --now sumoserve && sudo loginctl enable-linger $USER
+  ```
+
+  Updates come through apt. Or download `{0}` below and run `sudo apt install ./{0}`: it adds the same updates.""",
 }
 
 
@@ -166,7 +179,7 @@ def same_source(a: str, b: str, program: str) -> bool:
     """A program's own source differs between commits a and b in comment lines only, and the build script lost or changed
     no code line (new lines are another engine's build mode)."""
     own = next((src for name, (src, _) in ALONE.items() if name in program), None) or \
-        ["engine", *(f":(exclude,glob){p}{'' if '*' in p else '/**'}" for src, tests in ALONE.values() for p in (*src, *tests))]
+        ["engine", ":(exclude,glob)engine/tests/**", *(f":(exclude,glob){p}{'' if '*' in p else '/**'}" for src, tests in ALONE.values() for p in (*src, *tests))]
     for paths, signs in ((own, ("+", "-")), ([SCRIPT], ("-",))):
         for line in git("diff", "-U0", a, b, "--", *paths).splitlines():
             body = line[1:].strip()
@@ -256,7 +269,7 @@ def main() -> None:
             lines.append(f"| `{f['name']}` | {gb(f['bytes'])} | `{f['sha256']}` | {src} |")
     lines += ["", f"`engine/` last changed in commit {eng}. NVIDIA's libraries are covered by NVIDIA's CUDA license, "
               "installed with SumoServe in `licenses\\` (`NVIDIA-CUDA-EULA.txt`, `NVIDIA-CUDA12-EULA.txt`). SumoServe's own parts: PolyForm Shield 1.0.0; "
-              "The open-source code it is built on: MIT (see `LICENSE`).", ""]
+              "The open-source code it is built on: MIT (see `notices/ENGINE-MIT.txt`).", ""]
     dest = OUT / f"SumoServe-{version}-files.md"
     dest.write_text("\n".join(lines))
     print("wrote", dest)

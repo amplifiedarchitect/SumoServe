@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_verify_r9700.cu - Radeon AI PRO R9700 (gfx1201, RDNA4 Wave32 INT8 WMMA 16x16x16)

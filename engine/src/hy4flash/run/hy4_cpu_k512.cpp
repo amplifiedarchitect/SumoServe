@@ -2,7 +2,7 @@
 // Kept in a separate translation unit from hy4_cpu_experts.cpp so MSVC compiles THIS TU with /arch:AVX512
 // while hy4_cpu_experts.cpp compiles with /arch:AVX2 (zero EVEX 0x62 instructions in AVX2/AVX-VNNI/dispatch).
 // All constant tables are constexpr (pure .rdata, zero dynamic initializers executed before CPUID dispatch).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "hy4_cpu_k512.h"
 
 #if (defined(__x86_64__) || defined(_M_X64)) && !defined(HY4_NO_FAST)

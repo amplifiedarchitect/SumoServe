@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/hip/hip_unsloth_wmma.cu - Clean-room AMD Wave32 WMMA kernels for RDNA3 (gfx1100..1151)

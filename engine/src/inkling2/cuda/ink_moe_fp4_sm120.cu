@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_moe_fp4_sm120.cu - Clean-room MIT Blackwell (sm_120a / sm_121a) native mxf4nvf4 & mxf8f6f4 MoE kernels
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Targets NVIDIA PTX ISA 8.7+ block-scaled Tensor Core MMA instructions on GeForce RTX 50-series / RTX PRO Blackwell (sm_120a)
 // and DGX Spark GB10 (sm_121a):

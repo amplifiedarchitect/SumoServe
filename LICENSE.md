@@ -8,7 +8,7 @@ SumoServe's own parts are everything in `sumorun/`, `terminal/serve/sumorun_rout
 
 Other parts keep their own licenses, which this license does not replace:
 
-- The open-source code SumoServe is built on, with the TurboQuant code in it, is under the MIT license in `LICENSE`, which names its authors.
+- The open-source code SumoServe is built on, with the TurboQuant code in it, is under the MIT license in `notices/ENGINE-MIT.txt`, which names its authors.
 - The engine's bundled libraries keep the notices in `engine/third_party/` and `notices/`.
 - An installed copy also carries NVIDIA's CUDA license for the cuBLAS libraries, Python's license, and the license of each Python package it ships, in its `licenses` folder.
 - The Qwen model is not part of SumoServe. It is under Apache-2.0 (`notices/QWEN4-35B-A3B-APACHE-2.0.txt`).

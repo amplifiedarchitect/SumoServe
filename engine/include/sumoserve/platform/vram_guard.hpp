@@ -1,7 +1,7 @@
 // sumoserve/platform/vram_guard.hpp - live VRAM pressure monitor for the elastic expert / K/V pool
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // (the idea and the first draft are from the Inkling 2 Mini ElasticVMM kit, MIT; this version is reviewed and reworked)
 //
 // What it does: tells the runner how much room the card has left RIGHT NOW and, with hysteresis, when to give VRAM back

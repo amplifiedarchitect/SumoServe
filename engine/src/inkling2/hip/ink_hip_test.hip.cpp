@@ -6,7 +6,7 @@
 //   - Verifies k1 AttnRes + Rank-64 Loop Controller, k2 ShortConv4 (static + global dynamic), k3 Paged Flash-SWA/GQA (FP16 & FP8, B=1..64)
 //   - Verifies k4 MoE Router Top-K, k5 Persistent On-GPU DSpark Markov Step (exact tie-break!)
 //   - Verifies UMA coherent GTT allocator + HIP Graph capture replay + <= 1.0s TDR/MES guard!
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 
 #include "ink_hip_ops.hip.h"
 

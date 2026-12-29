@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Harin Mani Karri
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // include/sumoserve/core/ssd_stream_scheduler.hpp - 3-Tier NVMe Streaming Primitives:
 //   1. TwoPriorityExpertScheduler:

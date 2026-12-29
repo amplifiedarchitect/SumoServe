@@ -15,7 +15,7 @@
 // Pipeline: k_group_pairs -> k_i8_w1 (latent quantised in the prologue) -> k_expert_act_q (relu^2, H-transform, quantisation of the 4096 w1 outputs)
 //           -> k_i8_w2.
 // Selected by g_grouped_i8 (0 = TF32 grouped, 1 = int8 activation plane, 2 = two planes); needs sc.aq / sc.as (the decode path's activation scratch).
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 
 __device__ __forceinline__ void mma_s8_m16n8k32(int (&c)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1) {
 #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 800

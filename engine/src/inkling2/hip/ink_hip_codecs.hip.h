@@ -7,7 +7,7 @@
 //   - RDNA4 (gfx120x): Wave32 half8 WMMA + 2x-rate iu8 WMMA (SF4 exact x2 int8 LUT + S_K exact int8)
 //   - RDNA3 / RDNA3.5 (gfx110x, gfx1103 780M, gfx1150 890M, gfx1151 Strix Halo): Wave32 half16 WMMA + fdot2
 //   - RDNA2 (gfx103x): zero WMMA intrinsics; Wave32 sdot4 + fdot2 tiled GEMM
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_common.hip.h"

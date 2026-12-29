@@ -1,5 +1,5 @@
 // metal/src/engine/stubs_0219.cpp - 0.2.19 CUDA/HIP-only kernel entry points so shared host files link on Metal.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // `NativeHead::load` / `NativeHead::unload` (`native_head.cpp`), `Verifier` (`verify.cpp`), and
 // `warm_gemm_libraries` (`prefill.cpp`) call these helpers; on Metal the decode window and prompt chunks run

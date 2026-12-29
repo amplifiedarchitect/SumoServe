@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // include/sumoserve/kernels/hip_unsloth_dp4a.hpp - Clean-room AMD Wave32 DP4A & fused EXP_MODE=8

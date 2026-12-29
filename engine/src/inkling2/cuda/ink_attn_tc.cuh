@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_attn_tc.cuh - tensor-core split-K decode attention for the 8 global visits at long context (sm_80+; tuned for sm_120).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // FAST MODE ONLY. This kernel does not reproduce the rounding of k_ink_flash_gqa_splitk: q is rounded to FP16, the scores and the PV product run on
 // FP16 tensor cores with FP32 accumulation, the probabilities that feed PV are rounded to FP16 (x 2^15, with the V scale folded in), the

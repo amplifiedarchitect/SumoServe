@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_cuda_backend.cu - InkBackend CUDA Plugin for `sumoserve-inkling` (sm_70..sm_121a)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_backend.h"
 #include "ink_batch.h"
 #include "ink_manifest.h"

@@ -3,7 +3,7 @@
 // Zero-Logits-D2H Batched Unembed Argmax, and 1-Launch Winning-Path Commit Kernels for AMD HIP.
 // Works across RDNA4 (gfx120x), RDNA3/3.5 (gfx110x/1103/1150/1151), and RDNA2 (gfx103x).
 // 100% lossless (0.00000 KLD): tree verify + winning-path commit is mathematically identical to 1-by-1 decode.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_ops.hip.h"

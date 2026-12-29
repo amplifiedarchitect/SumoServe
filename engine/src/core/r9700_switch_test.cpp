@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/core/r9700_switch_test.cpp - the SUMOSERVE_R9700_Q4 resolution (no GPU needed):

@@ -1,7 +1,7 @@
 // src/prefill/gemm_mxfp8.cuh - Clean-room MIT Blackwell (sm_120 / sm_121) cuBLASLt MXFP8 (VEC32_UE8M0) dense prefill.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // v2 High-Throughput Edition:
 //   - Single-slab VRAM bump allocator for cached (W_fp8, SW) weights (0 cudaMalloc calls during prefill!);

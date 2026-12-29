@@ -7,7 +7,7 @@
 //   - WS7: Prompt Lookup Drafting (n-gram suffix continuation grafting into M=16 tree, 0.0000 KLD).
 //
 // Strictly opt-in (gated by SUMOSERVE_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_common.hip.h"

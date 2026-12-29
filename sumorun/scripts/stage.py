@@ -337,7 +337,6 @@ def stage_licenses(dst: Path, python: Path, site: Path) -> int:
     if not own.is_file():
         fail("missing LICENSE.md (SumoServe's license)")
     shutil.copy2(own, dst / "LICENSE.md")
-    shutil.copy2(REPO / "LICENSE", dst / "ENGINE-MIT.txt")
     copytree(REPO / "notices", dst / "notices")
     for d in sorted((REPO / "engine" / "third_party").iterdir()):    # the engine's built-in parts
         for f in d.iterdir() if d.is_dir() else []:

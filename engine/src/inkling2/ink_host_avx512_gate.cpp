@@ -3,7 +3,7 @@
 // The kernels' own TU is compiled with -mavx512f ... and a compiler may use those instructions anywhere in it, so the gate lives here.
 // INK_HOST_AVX512_BUILT is set by CMakeLists.txt on the core target exactly when ink_host_avx512.cpp is built with AVX-512 flags
 // (not for SUMOSERVE_ISA_FLOOR = avx / none).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_host_avx512.h"
 #include "sumoserve/quant/isa.hpp"
 

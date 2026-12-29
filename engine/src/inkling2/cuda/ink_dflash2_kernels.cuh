@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_dflash2_kernels.cuh - kernels of the opt-in DFlash 2 block-diffusion drafter for Inkling 2 (see ink_dflash2.cuh)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The drafter's design (non-causal sliding-window block layers wrapped in 2-tap group-16 dynamic causal convolutions, a rank-256 bilinear
 // candidate selector over the exact top-16 of the target's head, and the full-vocabulary tail used for the confidence) follows the checkpoint

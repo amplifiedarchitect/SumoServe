@@ -1,7 +1,7 @@
 // include/sumoserve/kernels/vhead_bitplane.hpp - Clean-room MIT exact 2-stage bit-plane LM head (Q8_0 & Q6_K).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Accelerates large-vocabulary (e.g., 248,320 x 2,560) greedy argmax projection for T = 1..16 tokens on sm_80+
 // (Ampere RTX 3090 / A4000, Ada, Blackwell RTX 5090 / PRO 5000):

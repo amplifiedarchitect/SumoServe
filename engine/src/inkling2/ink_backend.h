@@ -1,5 +1,5 @@
 // engine/src/inkling2/ink_backend.h - Pluggable Backend ABI for sumoserve-inkling (CPU / CUDA / HIP / Metal / SYCL)
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

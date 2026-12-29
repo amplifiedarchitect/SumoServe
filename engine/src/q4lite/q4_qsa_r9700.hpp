@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_qsa_r9700.hpp - Radeon AI PRO R9700 (gfx1201) 128K-256K Lossless QSA Indexer & Top-K:

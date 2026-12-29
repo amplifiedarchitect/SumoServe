@@ -1,5 +1,5 @@
 // tests/quant/sumoserve_v1_1_inkling2_test.cpp - Q1-13 .sumoserve v1.1 Inkling2Loop & DSpark Fixture Gate
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/artifact/model_family.hpp"
 #include "sumoserve/artifact/sumoserve_reader.hpp"
 #include "sumoserve/inkling2/inkling2_loop.hpp"

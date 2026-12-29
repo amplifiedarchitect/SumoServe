@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/amplifiedarchitect/SumoServe/releases/latest"><img src="https://img.shields.io/github/v/release/amplifiedarchitect/SumoServe?label=download&color=0ab887" alt="Download SumoServe"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/amplifiedarchitect/SumoServe" alt="MIT license"></a>
+  <a href="LICENSE.md">License</a>
   <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="Sponsor SumoServe on GitHub Sponsors"></a>
   <a href="https://amplifiedarchitect.com/sumo/serve"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Support SumoServe on Buy Me a Coffee"></a>
 </p>
@@ -227,7 +227,7 @@ Thank you to everyone who supports SumoServe.
 
 All supporters and how to support SumoServe: [SUPPORTERS.md](SUPPORTERS.md)
 
-[MIT license](LICENSE) · [Credits and model licenses](docs/HOW_IT_WORKS.md#credits) · [Privacy](docs/SAFETY.md)
+[License](LICENSE.md) · [Credits and model licenses](docs/HOW_IT_WORKS.md#credits) · [Privacy](docs/SAFETY.md)
 
 <a id="option-c-let-your-ai-set-it-up"></a>
 

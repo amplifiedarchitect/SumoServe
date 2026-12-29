@@ -1,6 +1,6 @@
 // src/q4lite/q4_dflash2_bw.hpp - Native Blackwell sm_120 DFlash2 (Qwen4-35B-A3B 16/2/128/2048) drafter for sumoserve-q4-lite.
 //
-// Clean-room SumoServe-MIT implementation:
+// Clean-room implementation (MIT):
 // - Loads DF2P v1 .pack weights (e.g. dflash2_q4.pack, ~145 MiB) onto the GPU with tiled Q4_0/Q8_0 planes.
 // - Reuses Ultra.sumoserve's GPU-resident embed_tokens (S8_K + FWHT-128 inverse) and q4_vhead_bw S8_K bit-plane
 //   lm_head (0 MiB extra draft head VRAM, ~0.09 ms exact top-16 across all 7 draft positions!).

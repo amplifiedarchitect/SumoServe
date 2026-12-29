@@ -3,7 +3,7 @@
 // Per-ordinal 0..15 real-card gate matching Intel Arc Battlemage (B70/B65/B60/B580/B570), Alchemist (A770/A750/A580),
 // and Core Ultra UMA (Arc B390/140V/130V). Non-matching SYCL devices log a 1-line refusal warning and stay on default path.
 // SUMOSERVE_INK_INTELARC_EXACT=1 forces 100% lossless exact math (greedy temp=0 bit-identical to OFF, Mean KLD = 0.000000).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <sycl/sycl.hpp>

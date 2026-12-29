@@ -6,7 +6,7 @@
 //      elastic VRAM cache slot ring with decayed-frequency promotion & per-slot hipEvent_t readiness).
 //   3. Chunked Double-Buffered GPU Matrix-Core Expert Streaming during Prefill (overlaps PCIe H2D into
 //      d_stage[2] with GPU unpack + hipBLASLt/WMMA compute on stream_!).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_common.hip.h"

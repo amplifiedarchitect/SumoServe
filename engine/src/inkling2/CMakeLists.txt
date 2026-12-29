@@ -1,5 +1,5 @@
 # engine/src/inkling2/CMakeLists.txt - Standalone & integrated CMake build for `sumoserve-inkling` (component `inkling2`)
-# MIT License, see LICENSE
+# MIT License, see notices/ENGINE-MIT.txt
 cmake_minimum_required(VERSION 3.24)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(sumoserve_inkling VERSION 0.1.81 LANGUAGES C CXX)

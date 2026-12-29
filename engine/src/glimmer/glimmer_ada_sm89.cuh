@@ -3,7 +3,7 @@
 // Clean-room MIT NVIDIA Ada Lovelace (sm_89, RTX 4090 / 4080 / 4070 / 4060) Kernel Suite.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Strictly guarded to sm_89 (Ada Lovelace) — zero code/spill impact on Blackwell, Hopper,
 // Ampere, Turing, or Volta.

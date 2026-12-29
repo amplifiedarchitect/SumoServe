@@ -1,5 +1,5 @@
 // vram_guard_live: the real-card test of sumoserve/platform/vram_guard.hpp on Windows (WDDM). Not part of CTest: it needs an NVIDIA card.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Two modes, two processes (the second plays "another program that takes VRAM", the first plays the runner):
 //   vram_guard_live watch  --pool-mib 1024 --chunk-mib 64 --secs 40 --low-below-mib 600 --target-below-mib 450 --high-below-mib 300 --log watch.csv

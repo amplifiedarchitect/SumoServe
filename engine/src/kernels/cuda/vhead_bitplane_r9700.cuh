@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/cuda/vhead_bitplane_r9700.cuh - Radeon AI PRO R9700 (gfx1201, Wave32 INT8 WMMA 16x16x16)

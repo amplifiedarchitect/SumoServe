@@ -1,7 +1,7 @@
 // ink_elastic_sec4_test.cpp - host test of InkElasticSec4Pool (the elastic expert pool of sumoserve-inkling) and of the FP16 scaling TC_ATTN uses for K8V8 / K8V4
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Self-contained: no GPU. `sumoserve::core::VmmRange` is replaced by a stub over simulated 2 MiB pages (so this test does not link sumoserve_engine), then
 //   1. the packing order: the 3x-looped core experts outscore the 1x prelude / coda experts,

@@ -1,5 +1,5 @@
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // include/sumoserve/core/q4_arch_switch.hpp - unified Phase 1 switch contract (AGENT-RULES-GPU.md §§1-2).
 //

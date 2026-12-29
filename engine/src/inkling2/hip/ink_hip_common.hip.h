@@ -1,6 +1,6 @@
 // engine/src/inkling2/hip/ink_hip_common.hip.h
 // Multi-Gen AMD ROCm/HIP Primitives for Inkling-2-Mini (RDNA4 gfx120x, RDNA3/3.5 gfx110x/1103/1150/1151, RDNA2 gfx103x).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <hip/hip_fp16.h>

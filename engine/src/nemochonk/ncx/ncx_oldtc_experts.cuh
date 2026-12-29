@@ -14,7 +14,7 @@
 // prefill-path golden. The choice depends only on the token rows of the call (g_cur_T >= 32), like the TF32 path (plain vs drafted prefill identical).
 // Selected by the arch table (grouped_f16: Turing, Volta); NCX_GROUPED_F16=0/1 overrides.
 //
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 #include <mma.h>
 

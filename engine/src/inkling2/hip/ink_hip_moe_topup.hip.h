@@ -8,7 +8,7 @@
 // LDS layout, fragment loads, accumulation order and epilogues are unchanged, so every stored value is
 // bit-identical to the BM = 128 kernels. Grid z (row tiles of 32) fans hot experts out like m_tiles.
 // Switch: SUMOSERVE_INK_TOPUP_MOE=1 (default off), SUMOSERVE_INK_TOPUP_MAXB (default 256); SF4 int8 layers only.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_ops.hip.h"

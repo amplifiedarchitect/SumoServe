@@ -16,7 +16,7 @@
 //   mode 2 (X16): x = hi * 256 + lo with both planes int8 (balanced split), two dp4a chains, no activation rounding noise to speak of;
 //   mode 1: int8 activation (per-pair relL2 about 1.5% against the float path, mode 2: see kbench).
 //
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 // MXFP4 PRMT decode idea: Copyright (c) 2026 alesha-pro, MIT.
 #pragma once
 

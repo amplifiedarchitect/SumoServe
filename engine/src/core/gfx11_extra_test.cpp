@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/core/gfx11_extra_test.cpp - discrete RDNA3 (gfx1100 / gfx1101 / gfx1102) defaults and off switches (no GPU needed).

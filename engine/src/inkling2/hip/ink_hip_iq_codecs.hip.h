@@ -6,7 +6,7 @@
 // that one function, so these types need no kernels of their own.
 // Block layouts follow the GGUF block specs (and sumoserve::quant::dequant_row, checked to difference 0 by ink_gguf_quant_cross_test.cpp);
 // the codebooks are the ones of the CUDA engine (cuda/ink_iq_grids.cuh, generated from sumoserve-quant-common.h), kept in global memory.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

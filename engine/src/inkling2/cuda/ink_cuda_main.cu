@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_cuda_main.cu - Standalone Inkling-2-Mini CUDA Benchmark, Parity & Multi-Slot Runner
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Usage:
 //   sumoserve-inkling-cuda --model Inkling-2-Mini-SQ-20.sumoserve [--gen 128] [--prompt-len 512] [--parallel 1|4|8|32|64]

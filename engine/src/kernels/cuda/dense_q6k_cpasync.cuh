@@ -1,7 +1,7 @@
 // src/kernels/cuda/dense_q6k_cpasync.cuh - Double-buffered 128-bit cp.async.cg Q6_K INT8 Tensor Core GEMM (sm_80+).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Included inside namespace sumoserve::kernels in dense_i8_tc.cu.
 // Eliminates the uncoalesced scalar ld32_b2/LDG.U16 global loads of Q6_K (210 B/superblock, 2 mod 4 on odd chunks)

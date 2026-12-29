@@ -11,7 +11,7 @@
 //
 // Supports both S8_K (int8 + per-64 float scale) and S4_K (packed 4-bit nibbles + fp16 D + u8x4 sub-scales) directly
 // without expanding weights to BF16 scratch, and fuses optional clamped relu^2 + FWHT128 into the activation prep.
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 #if defined(__HIP_DEVICE_COMPILE__) && (defined(__GFX12__) || defined(__GFX11__))

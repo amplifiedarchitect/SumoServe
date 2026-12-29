@@ -1,7 +1,7 @@
 // tests/cuda/vhead_bitplane_test.cpp - Parity & latency test for exact 2-stage bit-plane LM head (Q8_0 & Q6_K).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Verifies that vhead_bitplane_argmax matches brute-force native_mmvq + argmax_rows 100% bit-for-bit across
 // T = 1, 4, 8, 16 on both Q8_0 (type 8) and Q6_K (type 14), including full 248,320 x 2,560 vocabulary benchmark.

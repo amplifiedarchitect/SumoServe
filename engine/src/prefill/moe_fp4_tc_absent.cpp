@@ -1,7 +1,7 @@
 // src/prefill/moe_fp4_tc_absent.cpp - stub for builds without sm_120a / sm_121a CUDA mxf4nvf4 kernels (HIP, older CUDA, non-Blackwell archs).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/prefill/moe_fp4_tc.hpp"
 
 #include <cstdio>

@@ -6,7 +6,7 @@
 //   4. Register-Perm SF4 Direct MoE & Hybrid K-Coalesced m_e<=8 Active-Expert MoE (>500 GB/s at C1/Tree/C64)
 //   5. Full-200K Q4_g32 Unembed Screen + Exact S6_K Top-512 Rescore (Decode, CandRows, Tree, & DFlash 2 Head)
 // ALL __global__ kernels are strictly guarded by #if INK_R9700_DEV for clean 5-arch HIP compilation.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_r9700_attn.hip.h"

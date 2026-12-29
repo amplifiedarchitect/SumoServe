@@ -1,7 +1,7 @@
 // src/prefill/dense_fp4_tc_absent.cpp - stub when sm_120a / sm_121a mxf4nvf4 kernels are not compiled.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/prefill/dense_fp4_tc.hpp"
 
 namespace sumoserve::prefill::dense_fp4_tc {

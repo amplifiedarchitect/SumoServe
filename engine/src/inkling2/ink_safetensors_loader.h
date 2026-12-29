@@ -1,6 +1,6 @@
 // engine/src/inkling2/ink_safetensors_loader.h - Direct Official HF safetensors loader for thinkingmachines/Inkling-2-Mini + mtp.safetensors
 // Zero-requantization adapter into InkModelFile (NVFP4 -> SF4 code_id=15, MXFP8 -> MX8 code_id=16, BF16 trunk + DSpark).
-// MIT License, see LICENSE, Baptiste Rajaut (adapted from PR #6520)
+// MIT License, see notices/ENGINE-MIT.txt, Baptiste Rajaut (adapted from PR #6520)
 #pragma once
 
 #include <algorithm>

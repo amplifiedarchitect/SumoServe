@@ -1,7 +1,7 @@
 // hy4_cpu_k512.h - Internal interface between hy4_cpu_experts.cpp (AVX2 / AVX-VNNI / NEON / scalar)
 // and hy4_cpu_k512.cpp (AVX-512F+BW+VL+VNNI+VBMI, compiled in its own TU with /arch:AVX512 on MSVC so
 // MSVC never emits EVEX 0x62 instructions into AVX2 / AVX-VNNI code paths on Alder/Raptor/Arrow Lake).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 #include <cstdint>
 #include "sumoserve/quant/sk_codecs.hpp"

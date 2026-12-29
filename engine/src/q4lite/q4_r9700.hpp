@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_r9700.hpp - Per-device Radeon AI PRO R9700 (gfx1201, 64 CUs / 32 WGPs, >=30 GiB discrete)

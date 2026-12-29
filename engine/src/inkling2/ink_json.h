@@ -1,5 +1,5 @@
 // engine/src/inkling2/ink_json.h - Minimal self-contained JSON parser for .sumoserve v1.1 manifests
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cctype>

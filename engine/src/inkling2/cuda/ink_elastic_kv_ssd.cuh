@@ -2,7 +2,7 @@
 // + Deterministic 16GB/32GB/64GB RAM-Tier Budget Enforcement + Inverted-Loop O(1)-VRAM Long-Context (64K..1M) Attention!
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // STRICTLY OFF BY DEFAULT (AGENT-RULES-GPU.md):
 //   Activated ONLY when SUMOSERVE_INK_ELASTIC_1M=1 (checked once per GPU device). It is not part of the RTX 50 fast mode.

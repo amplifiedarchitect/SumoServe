@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_manifest.hpp - .sumoserve v1.1 manifest parser for Inkling-2-Mini + DSpark
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

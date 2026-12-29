@@ -1,5 +1,5 @@
 // sy_peer.h - Multi-GPU Peer Expert Evaluator for Hy4-Flash Intel Arc SYCL runner (--gpus 0,1 / --gpus 2 / --devices / HY4_GPUS).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Architecture:
 //   * Primary GPU (ids[0]) owns trunk, MLA attention, KV cache, Engram, Vision, DFly2, and hot VRAM experts (SyVramExpertCache).

@@ -1,7 +1,7 @@
 # engine/src/inkling2/cuda/CMakeLists.txt - NVIDIA CUDA Backend Plugin for `sumoserve-inkling` (sm_70..sm_121a)
 # Supports Volta/Turing/Ampere/Ada (sm_70..sm_89), Blackwell RTX 50-series (sm_120/120a native mxf4nvf4 & mxf8f6f4 TC),
 # and DGX Spark GB10 (sm_121/121a aarch64) on both Linux and Windows.
-# MIT License, see LICENSE
+# MIT License, see notices/ENGINE-MIT.txt
 
 enable_language(CUDA)
 find_package(CUDAToolkit REQUIRED)

@@ -4,7 +4,7 @@
 //
 // ALL switches are OFF by default. When SUMOSERVE_INK_STRIXHALO is unset or "0", every probe returns
 // false immediately with ZERO HIP API calls and ZERO default-path behavior changes.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <hip/hip_runtime.h>

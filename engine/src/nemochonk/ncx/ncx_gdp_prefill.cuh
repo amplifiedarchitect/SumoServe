@@ -3,7 +3,7 @@
 //   2. Gram-coupled warp-specialized gdp_scan_prompt (B=8 token chunk, 24 Householder steps, zero cuBLAS SGEMM, zero WY workspace).
 //   3. Strided gated o-norm reading Gate directly from d_gdp_fused + 16896.
 // Portable across CUDA (sm_70..sm_120) and HIP (RDNA2..RDNA4).
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 namespace ncx {

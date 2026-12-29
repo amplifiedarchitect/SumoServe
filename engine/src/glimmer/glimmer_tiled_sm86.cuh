@@ -4,7 +4,7 @@
 // Direct-__ldg Tensor Core & DP4A Kernels for NVIDIA Ampere (sm_86).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Design (0 bytes extra VRAM, 100% mathematically lossless vs row-major GGUF):
 //   - Q4KTiledChunk (2,304 B = 16 rows x 144 B = 72 exact 32B L2 sectors, 0 sector split):

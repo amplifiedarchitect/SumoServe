@@ -7,7 +7,7 @@
 //   * RW rows per warp: more bytes in flight per wave and the activation prologue is paid once for 8 * RW rows;
 //   * the activation is quantised in the prologue to 16-bit (two int8 planes) or int8 and the dot runs on v_dot4 (sudot4 on gfx11 / gfx12,
 //     sdot4 on gfx103x through hip_compat __dp4a): 4 MACs per instruction instead of a convert + FMA per weight.
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 namespace hipq {

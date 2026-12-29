@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_vision_cuda.cuh - GPU picture reader (23-layer ViT) for Inkling-2-Mini on NVIDIA cards
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The same network as ink2::CpuVisionEncoder (ink_vision.h, the exact reference): patch embedding, bilinear position embedding, ln_pre, 23 pre-LN blocks
 // (axial 2D RoPE, full non-causal attention, LayerScale, GELU MLP), the 2x2 merge projector.  Weights are the file's BF16, kept on the card as BF16 (the

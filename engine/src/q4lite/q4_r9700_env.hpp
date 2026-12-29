@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_r9700_env.hpp - sumoserve-q4-lite's SUMOSERVE_R9700_Q4 request (pure, no GPU headers, so it is unit-tested).

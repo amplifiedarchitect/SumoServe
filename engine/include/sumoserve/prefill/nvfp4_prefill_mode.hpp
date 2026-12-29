@@ -1,7 +1,7 @@
 // include/sumoserve/prefill/nvfp4_prefill_mode.hpp - resolution of SUMOSERVE_PREFILL_NVFP4 across SumoServe's own prompt kernels.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Since 0.2.16 llama.cpp's MMQ prompt kernels are absent from the tree (mmq::built() == false).  Earlier, setting
 // SUMOSERVE_PREFILL_NVFP4=w4a4 (including sm_121's former default in nv_defaults.cpp) made moe_fused_iq.cu decline the

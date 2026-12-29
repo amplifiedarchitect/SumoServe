@@ -3,7 +3,7 @@
 // and ONLY called after sumoserve::quant::caps().avx512 (F, DQ, BW, VL and the OS's ZMM state) is verified at runtime, so a CPU without
 // AVX-512 (Haswell .. Zen 3, Alder Lake) never executes one of these instructions. No AVX-512 VNNI is used: Skylake-X runs it too.
 // Same signatures and the same format codes as host_avx2 (ink_host_avx2.h); AVX2 and then plain C++ stay the fallbacks.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

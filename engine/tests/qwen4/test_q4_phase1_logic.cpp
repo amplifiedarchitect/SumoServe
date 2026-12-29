@@ -1,5 +1,5 @@
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Standalone C++20 verification suite for Qwen4-35B-A3B Phase 1 (PRs 1.1 - 1.5):
 //   1. PR 1.1: Stream-packed S8_K (262 B -> qp + ep) bit-exactness & ~1.73 GiB VRAM savings accounting,

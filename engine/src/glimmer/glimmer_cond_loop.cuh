@@ -3,7 +3,7 @@
 // Clean-room MIT CUDA 13 Conditional Graph Speculative Loop for Muse-Glimmer DFlash-2 (M = 16).
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Runs multi-round greedy (no-penalty), single-GPU, zero-CPU-FFN, GPU-selector DFlash-2
 // speculative decoding inside a single CUDA 13 `cudaGraphCondTypeWhile` graph with ZERO

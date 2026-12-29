@@ -1,5 +1,5 @@
 // engine/tests/core/ink_vision_policy_test.cpp - the picture-reader rule of Inkling-2-Mini (ink_vision_policy.h) on every backend and card size
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "../../src/inkling2/ink_vision_policy.h"
 
 #include <cstdio>

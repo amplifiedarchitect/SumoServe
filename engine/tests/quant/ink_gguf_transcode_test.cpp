@@ -1,6 +1,6 @@
 // engine/tests/quant/ink_gguf_transcode_test.cpp - Unit tests for GGUF_RAW -> S_K streaming expert transcoder
 // and Level Zero V1 default guard (Battlemage B70 oneMKL crash fix).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include <cmath>
 #include <cstdint>
 #include <cstdio>

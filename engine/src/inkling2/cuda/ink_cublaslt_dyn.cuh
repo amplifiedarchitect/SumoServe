@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_cublaslt_dyn.cuh - find cublasLt symbols at run time (the RTX 50 FP8 engines call cublasLt without linking it)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // One loader for both FP8 engines (they each had a copy). The rules, from the review of the 5090 hand-over:
 //   * a cublasLt that is already in the process wins: cublas (which the engine links) pulls its own cublasLt in, and a second copy of another

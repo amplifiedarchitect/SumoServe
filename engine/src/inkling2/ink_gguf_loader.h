@@ -3,7 +3,7 @@
 // in BOTH llama.cpp master (Unsloth GGUF_shard_rewrite) and PR #32187 layouts + optional GGUF dspark / mmproj + embedded o200k tokenizer.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // Based on Project Maya (https://github.com/mw00/project-maya)
 // Copyright (c) 2026 Peasant Smith, OscarSheng, alesha-pro, cobra91 and the Project Maya contributors
 // Adapted with contributions from Baptiste Rajaut and merbanan (PR #6520, PR #6506).

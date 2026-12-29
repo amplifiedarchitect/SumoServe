@@ -3,7 +3,7 @@
 // Clean-room MIT NVIDIA Ada Lovelace (sm_89) Non-TMA Flash & Batched Paged Tensor-Core Attention.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Strictly guarded to sm_89 (Ada Lovelace) — ZERO TMA instructions, 0 register spills on sm_89,
 // zero code/spill impact on Blackwell, Hopper, Ampere, Turing, or Volta.

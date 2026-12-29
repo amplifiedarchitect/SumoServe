@@ -1,5 +1,5 @@
 // Opt-in S8_K prefill using __dp4a on CUDA (sm_61+). Included inside ncx after ncx_pp_trunk.cuh.
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 #if !defined(SUMOSERVE_USE_HIP)

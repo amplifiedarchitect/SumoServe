@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_5090_draft_policy.cuh - RTX 5090 single-user (C1) tokens-per-ms draft window & bypass policy
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Active ONLY on the RTX 5090 row in Fast mode (ink_5090_draftpol_on(dev)):
 //   * Off on every other GPU family/row, off with SUMOSERVE_INK_SM120=0, off in Exact mode (SUMOSERVE_INK_SM120_EXACT=1 or

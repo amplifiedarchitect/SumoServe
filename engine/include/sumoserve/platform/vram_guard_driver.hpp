@@ -1,5 +1,5 @@
 // sumoserve/platform/vram_guard_driver.hpp - the driver query of one CUDA / HIP device, as the VramGuard wants it.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Include this from a translation unit that already has <cuda_runtime.h> (or the HIP runtime header) in scope; the guard header itself
 // needs neither. The query sets the device, reads the memory and puts the caller's current device back, so a multi-GPU runner

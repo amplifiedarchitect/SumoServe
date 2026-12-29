@@ -9,7 +9,7 @@
 //     at C64 B=64..256!) + non-temporal weight loads preserving 32 MiB IOD MALL.
 //
 // Strictly opt-in (gated by SUMOSERVE_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_common.hip.h"

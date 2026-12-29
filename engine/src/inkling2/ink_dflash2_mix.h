@@ -1,5 +1,5 @@
 // ink_dflash2_mix.h - host decoder of the pre-quantized DFlash 2 file (format dflash2-q1, variant "mix", the file SumoServe downloads next to the model).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The mix file keeps the five layers' attention matrices (q_proj, o_proj) as int8 with one float32 scale per row
 // (tensors NAME.q I8 [N*K], NAME.s F32 [N]) and the feed-forward matrices (gate / up / down) as SF4:

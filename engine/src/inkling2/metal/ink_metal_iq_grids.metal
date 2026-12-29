@@ -1,6 +1,6 @@
 // ink_metal_iq_grids.metal - Exact GGUF GSQ-RCO IQ2/IQ3_S/IQ1_S codebook tables for Metal
 // Extracted bit-identically from cuda/ink_iq_grids.cuh (sumoserve-quant-common.h tables).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 
 constant uchar kMtlKsignsIq2[128] = {
     0, 129, 130, 3,

@@ -1,5 +1,5 @@
 // engine/src/inkling2/ink_vision.h - Lossless Inkling-2-Mini-Vision.sumoserve (23L ViT, patch=20, 2x2 merge, axial 2D RoPE, LayerScale)
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <algorithm>

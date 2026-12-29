@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/q4lite/q4_vhead_r9700.hpp - Lossless 2-Stage Cauchy-Schwarz Bit-Plane S8_K lm_head Verifie

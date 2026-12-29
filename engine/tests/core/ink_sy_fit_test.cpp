@@ -1,6 +1,6 @@
 // engine/tests/core/ink_sy_fit_test.cpp - the SYCL runner's memory need per slot and how many slots a card can hold (no GPU, no SYCL).
 // Arc A750 (8 GB), `--parallel 32 --max-context 4096`, UD-IQ1_S: the start died mid-load with "dalloc (268435456 bytes): out of device memory".
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_sy_fit.h"
 
 #include <cstdio>

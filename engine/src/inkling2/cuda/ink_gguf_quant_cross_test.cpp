@@ -5,7 +5,7 @@
 // build (from engine/): g++ -O2 -std=c++20 -I include -I src/quant src/inkling2/cuda/ink_gguf_quant_cross_test.cpp src/quant/dequant.cpp src/quant/types.cpp -o cross_test
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #define GGML_COMMON_IMPL_CPP
 #include "sumoserve/quant/sumoserve-quant-common.h"
 #include "sumoserve/quant/dequant.hpp"

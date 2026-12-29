@@ -6,7 +6,7 @@
 // (zero HIP calls, zero behavior change), SUMOSERVE_INK_R9700_EXACT=1 is the lossless form. Every other card refuses silently. Each sub-switch has its own default, written in
 // resolve_config(): the second argument of parse_env_truthy is true (on by default), false (opt-in) or F (on in the fast kernel set only). "FAST only" on a field below
 // means the switch is not used in EXACT mode, not that it is on by default.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <hip/hip_runtime.h>

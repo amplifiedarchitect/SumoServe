@@ -1,11 +1,11 @@
 // include/sumoserve/inkling2/inkling2_loop.hpp - Native ModelFamily::Inkling2Loop + DSpark Block-8 Markov primitives
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "sumoserve/quant/sk_codecs.hpp"
 // MERGED (2026-11-22): Ryu's (kuraneko1, MIT) two-axis SM x VRAM automatic
 // profile selection, merged into the official CUDA Inkling-2 implementation.
-// Credit: kuraneko1 (_ryu15_), https://github.com/amplifiedarchitect/SumoServe (MIT). The table is pure C++ and
+// Credit: kuraneko1 (_ryu15_), the project this engine is built on (MIT). The table is pure C++ and
 // GPU-free, follows measured-only/recommend-never-force, and never overrides
 // explicit user CLI flags or env vars.
 #include "sumoserve/inkling2/profile_rules.hpp"

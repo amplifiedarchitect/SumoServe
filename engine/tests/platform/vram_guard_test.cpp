@@ -1,5 +1,5 @@
 // vram_guard_test: the policy (shed / reclaim / hysteresis), the guard's throttle and its sources, with made-up memory and a made-up clock. No GPU.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/platform/vram_guard.hpp"
 
 #include <algorithm>

@@ -6,7 +6,7 @@
 //   2. Whole-Row Prefill MQA (WHOLE_ROW=true, zero split-KV merge launch):
 //      - sm_80+ CUDA: 4-warp D-split TC MQA (k_mqa_prefill_tc_w4): 128 threads/token, 32 acc regs/thread, 21 KiB SMEM -> 4 CTAs/SM = 8x higher occupancy!
 //      - Portable HIP / sm<80 fallback: 16-warp shared-KV whole-row MQA (zero split-KV merge launch).
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 namespace ncx {

@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_hybrid.cuh - SumoServe Hyper-Inference Hybrid Engine for 8/12/16 GB GPUs
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Zero quality loss, zero per-layer host sync during decode, and 5,000-10,000+ ppts prefill even when experts spill:
 //   1. CUDA-Graph Mapped-Memory Doorbell + Multi-Thread AVX2/FMA CPU Expert Pool (for M=1 decode on cold host experts):

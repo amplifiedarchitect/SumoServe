@@ -1,5 +1,5 @@
 // engine/src/inkling2/cuda/ink_rtx5090_bspec_kernels.cuh - Low-level Mode-3 Batched Speculative & Fast Q8_ROW Argmax Kernels
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

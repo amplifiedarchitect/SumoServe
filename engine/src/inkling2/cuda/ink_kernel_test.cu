@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_kernel_test.cu - Exact FP64 Parity & Microbenchmark Test for Inkling-2-Mini CUDA Kernels
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_cuda.cuh"
 #include "ink_kernels.cuh"
 #include "ink_moe_cuda.cuh"

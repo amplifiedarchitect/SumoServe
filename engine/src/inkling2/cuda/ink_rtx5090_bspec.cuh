@@ -1,5 +1,5 @@
 // engine/src/inkling2/cuda/ink_rtx5090_bspec.cuh - Opt-in RTX 5090 Batched 64-Slot DSpark + Mode-3 Speculative Engine
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // Included AFTER ink_dspark.cuh in ink_cuda_backend.cu. Strictly OFF by default!
 #pragma once
 

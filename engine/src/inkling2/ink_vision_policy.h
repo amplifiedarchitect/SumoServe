@@ -1,5 +1,5 @@
 // engine/src/inkling2/ink_vision_policy.h - which picture reader Inkling-2-Mini uses (GPU encoder or the CPU reference), one rule for every backend
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The rule is the one Qwen3.8-Flash-Next uses (docs/DETAILS.md "Images (vision)", terminal/sumoserve_control/vision_reader.py default_mode):
 //   * NVIDIA and AMD with under 24 GB of memory: the CPU reader, so the experts keep all of the card.

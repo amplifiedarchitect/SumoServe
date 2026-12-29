@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_kernels.cuh - Fused Inkling2Loop Kernels + Dense Projections + Exact 2-Stage Screened Unembed
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_cuda.cuh"

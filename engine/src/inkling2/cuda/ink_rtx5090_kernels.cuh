@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_rtx5090_kernels.cuh - Opt-in RTX 5090 (sm_120) kernels for Prefill, C1, and C64
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Placed NEXT TO the baseline kernels and dispatched ONLY when SUMOSERVE_INK_RTX5090=1 (or granular sub-switch)
 // is enabled on an sm_120 GPU. Preserves exact greedy (temperature=0) parity with baseline.

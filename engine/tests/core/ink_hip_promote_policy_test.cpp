@@ -1,7 +1,7 @@
 // engine/tests/core/ink_hip_promote_policy_test.cpp - the HIP hybrid engine's use of a promoted expert must not depend on timing (no GPU, no HIP).
 // The HIP twin of ink_sy_promote_policy_test: the elastic VRAM cache used a copy only if its event had already completed at the time of the
 // check (hipEventQuery), so the same routing with other copy timing computed an expert once from VRAM and once on the CPU, which round differently.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_hip_promote_policy.h"
 
 #include <cstdio>

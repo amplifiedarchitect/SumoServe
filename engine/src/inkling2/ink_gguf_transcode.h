@@ -1,7 +1,7 @@
 // engine/src/inkling2/ink_gguf_transcode.h - Streaming multi-threaded GGUF_RAW -> S_K (S4_K/S6_K/S8_K)
 // expert transcoder & InkModelFile loader helper shared across Metal, Intel Arc SYCL, and AMD HIP.
 // Zero temp files on disk, < 64 MiB transient scratch, 100% MIT clean-room implementation.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <algorithm>

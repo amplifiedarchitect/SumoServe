@@ -1,6 +1,6 @@
 // engine/src/inkling2/sycl/ink_sycl_backend.cpp - InkBackend plugin for Intel Arc SYCL (dg2 + bmg_g31 B70)
 // CRITICAL BATTLEMAGE B70 RULE: Zero reqd_sub_group_size(8); strictly SG16!
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "../ink_backend.h"
 #include "../ink_vision.h"
 #include "sumoserve/core/ink_kv_rule.hpp"

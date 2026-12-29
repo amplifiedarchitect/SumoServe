@@ -1,7 +1,7 @@
 // src/kernels/cuda/nvfp4_decode_sm120_absent.cpp - Fallback stub when sm_120a/sm_121a is not in CUDA_ARCHITECTURES.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/kernels/nvfp4_decode_sm120.hpp"
 
 namespace sumoserve::kernels {

@@ -1,5 +1,5 @@
 // src/inkling2/inkling2_loop.cpp - Native ModelFamily::Inkling2Loop + DSpark Block-8 Markov ops
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/inkling2/inkling2_loop.hpp"
 #include "sumoserve/artifact/gguf_reader.hpp"
 #include "sumoserve/quant/act.hpp"

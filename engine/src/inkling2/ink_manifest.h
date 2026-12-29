@@ -1,5 +1,5 @@
 // engine/src/inkling2/ink_manifest.h - .sumoserve v1.1 manifest, config, tensor table & SHA-256 verification for Inkling-2-Mini
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <algorithm>

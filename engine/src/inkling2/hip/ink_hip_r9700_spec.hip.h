@@ -6,7 +6,7 @@
 //   - Exact MT=16 Unembed Argmax & Top-128 Batch Extractor
 //   - Host PLD (Prompt Lookup Decoding) Suffix Matcher & Tool-Call Spine Builder
 // Strictly opt-in under SUMOSERVE_INK_R9700=1; zero modifications to existing WinPath8/TreeMetaDev.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_tree.hip.h"

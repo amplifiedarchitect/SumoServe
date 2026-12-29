@@ -2,7 +2,7 @@
 // Exact host driver for ink_metal_dflash2.metal (single-CB Block-8 + Q8_ROW weights +
 // single-pass Q8 unembed Top-16 screen + rank-256 bilinear selector + ceiling.py MoE adaptive M + PLD).
 // Works on BOTH .sumoserve (SQv2-20) and .gguf (GSQ-RCO-IQ3_S, UD-Q4_K_XL).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <algorithm>

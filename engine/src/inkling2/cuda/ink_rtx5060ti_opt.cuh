@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_rtx5060ti_opt.cuh - Opt-In RTX 5060 Ti 16 GB (sm_120) Speed Engine
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // STRICTLY OFF BY DEFAULT (AGENT-RULES-GPU.md):
 //   Activated ONLY per-GPU-device when SUMOSERVE_INK_RTX5060TI=1 (or granular SUMOSERVE_INK_5060TI_* switches).

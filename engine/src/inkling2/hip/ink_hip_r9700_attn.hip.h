@@ -3,7 +3,7 @@
 // Fused In-Tile d_rel=16 WMMA RelPos Bias (deletes 1.61 GiB sc_rel_bias_ & 309 GB DRAM @ 32K!),
 // and Exact On-GPU Top-128 Candidate Row Extraction (deletes 51 MB D2H logits at C64, 0.0000 KLD!).
 // Strictly opt-in under SUMOSERVE_INK_R9700=1; compiles cleanly on gfx1030..gfx1201 with zero warnings.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_ops.hip.h"

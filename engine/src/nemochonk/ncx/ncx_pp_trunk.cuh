@@ -1,7 +1,7 @@
 // ncx_pp_trunk.cuh - INT8 tensor-core prefill GEMM for the S8_K trunk (sp-pp-trunk + M2 kGrpM=8 swizzle + Ampere 64x128x64 2-stage + zero-I2F).
 // Included by ncx_kernels.cu after ncx_hip_trunk.cuh.
 //
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 #if !defined(SUMOSERVE_USE_HIP)

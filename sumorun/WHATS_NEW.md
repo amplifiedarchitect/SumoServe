@@ -4,7 +4,7 @@ The section of a version is the first part of its release notes (`sumorun/script
 
 ## 0.1.9
 
-- **SumoServe for Linux.** Ubuntu 22.04, Debian 12 or newer: `sudo apt install sumoserve`, and updates come through apt. It also runs on a server without a desktop, as a service.
+- **SumoServe for Linux.** Ubuntu 22.04, Debian 12 or newer. It installs and updates through apt, and also runs on a server without a desktop, as a service.
 - **Beta: Qwen4 for RTX 50 cards.** The NVFP4 build uses the 4-bit format their AI cores read directly. On an RTX 50 card, find it in the model list, marked Beta.
 - **DFlash 2 for Qwen4.** A second way to write faster: ahead of MTP for code and JSON, slightly behind it for chat. Choose it in Advanced settings > Drafting. It downloads once (0.79 GB) and needs an RTX card. MTP stays the default.
 - **A clearer model list.** Each model family has its own title, and an i beside a model tells you what to know before you pick it.

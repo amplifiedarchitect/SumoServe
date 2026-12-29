@@ -1,7 +1,7 @@
 // include/sumoserve/prefill/dense_fp4_tc.hpp - Clean-room MIT Blackwell (sm_120a / sm_121a) mxf4nvf4 dense GEMM.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

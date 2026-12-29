@@ -3,7 +3,7 @@
 // and Exact-Mode Non-Temporal (MALL-Bypass) MoE Kernels.
 // Strictly compiled with #if guards so gfx1030/gfx1100/gfx1151/gfx1200/gfx1201 multi-arch builds stay clean.
 // ZERO impact on default path when SUMOSERVE_INK_R9700 is OFF.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_codecs.hip.h"

@@ -10,7 +10,7 @@
 //   * is the same code for every row count (MT is only the number of rows a block carries), so a row gives the same bits in a plain
 //     step and in a verify window (nc-fastmtp's row-invariance), and ~1e-4 relative to the float kernel.
 //
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 namespace sm86q {

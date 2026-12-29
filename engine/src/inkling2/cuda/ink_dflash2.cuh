@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_dflash2.cuh - opt-in DFlash 2 block-diffusion drafter for Inkling 2 (CUDA)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The drafter follows tjm8874's DFlash 2 implementation for the checkpoint incoai/Inkling-2-Mini-DFlash2 (Apache-2.0); the licence notices are in notices/.
 // SumoServe's own parts: the loader of the sidecar safetensors file, Q8 row-scaled block weights with a dp4a skinny GEMV, per-slot

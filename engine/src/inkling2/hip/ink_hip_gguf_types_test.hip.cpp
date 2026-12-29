@@ -11,7 +11,7 @@
 // build (from the repo root, see phaseA-tests/rel0223/amd-rdna32/): hipcc -O2 -std=c++20 --offload-arch=gfx1100 -I engine/include -I engine/src/quant -I engine/src/inkling2/hip
 //   engine/src/inkling2/hip/ink_hip_gguf_types_test.hip.cpp engine/src/quant/dequant.cpp engine/src/quant/types.cpp -o ink_hip_gguf_types_test
 //
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #define GGML_COMMON_IMPL_CPP
 #include "sumoserve/quant/sumoserve-quant-common.h"
 #include "sumoserve/quant/dequant.hpp"

@@ -1,7 +1,7 @@
 // src/kernels/cuda/nvfp4_decode_sm120.cu - Clean-room MIT Blackwell (sm_120a/sm_121a) Tensor Core NVFP4 decode/verify.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Derived strictly from NVIDIA PTX ISA (mma.sync.aligned.m16n8k16.row.col.s32.s8.s8.s32) and GGML block_nvfp4 layout:
 //   - block_nvfp4 (64 values, 36 bytes): uint8_t d[4] (UE4M3 sub-block scales per 16 vals), uint8_t qs[32] (64 E2M1).

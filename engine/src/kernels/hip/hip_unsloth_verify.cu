@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/hip/hip_unsloth_verify.cu - Standalone multi-arch compile check, parity verifier,

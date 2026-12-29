@@ -1,5 +1,5 @@
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // src/q4lite/q4_spec_sample_gpu.cuh - on-device Top-K / Top-P / Min-P filtering, sparse repetition/frequency/presence
 // penalty application, and lossless Leviathan-Kalman-Matias point-mass speculative rejection sampling for Q4Engine + Q4Mtp / Q4Dflash2.

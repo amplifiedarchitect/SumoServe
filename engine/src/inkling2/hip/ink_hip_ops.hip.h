@@ -2,7 +2,7 @@
 // Fused 48-Visit Inkling-2-Mini HIP Kernels (k1..k5), Multi-Request Paged Flash-SWA/GQA (B=1..64, FP16 & FP8),
 // Persistent On-GPU DSpark Block-8 Recurrent Markov Drafter (markov_rank=256), and 23-Layer BF16 Vision ViT.
 // Works across RDNA4 (gfx120x), RDNA3/3.5 (gfx110x, gfx1103 780M, gfx1150 890M, gfx1151 Strix Halo), and RDNA2 (gfx103x).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_codecs.hip.h"

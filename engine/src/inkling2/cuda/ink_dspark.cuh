@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_dspark.cuh - Persistent 100% On-GPU DSpark Block-8 / Tree-16 Recurrent Markov Drafter (< 0.35 ms!)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Implements Thinking Machines' co-trained 3-layer Block-8 DSpark drafter (embedded in .sumoserve v1.1 Section 1):
 //   - Taps [5, 23, 41, 48] mixed via softmax(fuse_weight[0..3]) + dflare_norm -> context K/V cache (SWA-1025, Global, SWA-1025) + f_rnn

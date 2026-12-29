@@ -1,7 +1,7 @@
 // engine/src/inkling2/hip/ink_hip_blaslt.hpp
 // Dynamic zero-link-dependency hipBLASLt wrapper for high-TFLOP Tensile BF16/FP16 GEMM on AMD RDNA3/3.5/4.
 // Loads libhipblaslt.{dll,so.1,so} at runtime; cleanly falls back to native Wave32 WMMA/fdot2 kernels if unavailable.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "sumoserve/hip_uma_guard.hpp"

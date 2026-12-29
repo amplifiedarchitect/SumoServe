@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/quant/arm/act_neon.cpp - the Neon contract's activation quantizers: NEON Q8_0 / Q8_1 (round half to even, vcvtnq),

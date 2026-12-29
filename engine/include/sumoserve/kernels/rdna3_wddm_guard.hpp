@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // include/sumoserve/kernels/rdna3_wddm_guard.hpp - Shared RDNA3 (gfx1100..gfx1151) & Windows WDDM safety primitives:

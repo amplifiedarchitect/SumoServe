@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_rtx5090_fp8.cuh - Opt-in RTX 5090 (sm_120) FP8_E4M3 Trunk & Controller Cache + Dynamic cublasLt FP8 TC
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Strictly OFF by default (active only when SUMOSERVE_INK_RTX5090=1 && !SUMOSERVE_INK_RTX5090_EXACT=1 on sm_120).
 // Loads cublasLt dynamically via dlsym/dlopen (zero CMakeLists.txt edits!) for 838 TFLOPS FP8 prefill/C64 GEMMs,

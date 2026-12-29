@@ -1,7 +1,7 @@
 // include/sumoserve/core/device_hits_plan.hpp - partial-VRAM on-device hit planning and tail-skip weight renormalization.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // In hybrid VRAM+RAM decode with --pcie-frac 0 (zero PCIe expert staging), every GPU-computed expert of a verify window
 // comes from the on-device VRAM cache (`res_layer[e] >= 0`), while the CPU worker pool computes the missed experts

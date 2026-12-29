@@ -1,7 +1,7 @@
 // src/prefill/moe_fp8_mxf_tc.cu - Clean-room MIT Blackwell (sm_120a / sm_121a) mxf8f6f4 Tensor Core MoE prefill.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // v3 High-Throughput Super-Tile Edition (WR=256, TR=128, NT=512, NB=4):
 //   - WR=256 x TR=128 super-tile halves activation L2/DRAM reads and doubles MMAs per __syncthreads() (32 MMAs/warp/stage);

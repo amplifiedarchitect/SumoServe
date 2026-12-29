@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_spec.cuh - Lossless DSpark Block-8 & Tree-16 Speculative Decoding + Exact State Commit
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Guarantees 100.000% lossless greedy parity with plain M=1 decode:
 //   - Tree/Block verify executes M <= 16 nodes in ONE 48-visit pass WITHOUT mutating committed KV or ShortConv history.

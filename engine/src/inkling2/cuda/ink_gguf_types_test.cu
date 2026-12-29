@@ -9,7 +9,7 @@
 // build: nvcc -O2 -std=c++20 --expt-relaxed-constexpr -arch=sm_86 -I engine/src/inkling2/cuda -I engine/include ink_gguf_types_test.cu -lcublas -o ink_gguf_types_test
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_cuda.cuh"
 #include "ink_kernels.cuh"
 #include "ink_moe_cuda.cuh"

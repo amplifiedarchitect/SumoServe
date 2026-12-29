@@ -1,7 +1,7 @@
 // tests/cuda/prefill_fp4_tc_test.cpp - parity and throughput check for Blackwell (sm_120a / sm_121a) mxf4nvf4 prompt experts.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Validates sumoserve::prefill::fp4_tc::quantize_act + fp4_tc::experts against:
 //   1. Exact FP64 dequantized MoE reference across edge token counts (1, 17, 64, 65, 517), including an all-zero token

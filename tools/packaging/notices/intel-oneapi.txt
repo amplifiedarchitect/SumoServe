@@ -18,4 +18,4 @@ Source code: the open source parts (the SYCL runtime, the Unified Runtime and it
 public repositories named in the third-party file (for example https://github.com/intel/llvm). The libraries of this package are listed
 below with the folder they were copied from.
 
-These libraries keep their own license; bundling them with the engine does not change the license of SumoServe, which is MIT.
+These libraries keep their own license; bundling them with the engine does not change SumoServe's own license.

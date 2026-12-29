@@ -7,7 +7,7 @@
 //          (eliminates sc_rel_bias_ 1.61 GiB scratch & 96-310 GB DRAM round-trip on 10K-32K prompts!).
 //
 // Strictly opt-in (gated by SUMOSERVE_INK_STRIXHALO=1 on verified gfx1151). Zero effect on default path.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_common.hip.h"

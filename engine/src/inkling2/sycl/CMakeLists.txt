@@ -1,6 +1,6 @@
 # engine/src/inkling2/sycl/CMakeLists.txt - Intel Arc SYCL (dg2 + bmg_g31 B70) backend plugin for sumoserve-inkling
 # CRITICAL: Zero reqd_sub_group_size(8); strictly SG16!
-# MIT License, see LICENSE
+# MIT License, see notices/ENGINE-MIT.txt
 
 set(_ink_eng_root "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
 

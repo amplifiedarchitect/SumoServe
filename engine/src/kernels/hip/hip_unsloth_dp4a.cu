@@ -1,4 +1,4 @@
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // SPDX-License-Identifier: MIT
 //
 // src/kernels/hip/hip_unsloth_dp4a.cu - Clean-room AMD Wave32 DP4A decode GEMV, fused EXP_MODE=8

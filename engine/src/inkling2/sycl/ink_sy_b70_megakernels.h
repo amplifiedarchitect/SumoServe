@@ -2,7 +2,7 @@
 // CRITICAL BATTLEMAGE B70 RULE: 100% INK_REQD_SG16 (ZERO reqd_sub_group_size(8) anywhere!).
 // Every kernel in Section 1..7 preserves 100% IEEE-754 FP32 bit-identity vs the unfused baseline
 // (7/7 greedy token sequences bit-identical to tokens-base, Mean KLD = 0.000000).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_sy_codecs.h"

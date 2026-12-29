@@ -1,7 +1,7 @@
 // CUDA grouped routed experts for devices with DP4A (sm_61+). Opt in with
 // NCX_GROUPED_DP4A=1 (X8) or 2 (X16), enabled by default on ArchClass::PASCAL.
 // Included inside ncx_expert_grouped.inc after the grouped scratch.
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #if !defined(SUMOSERVE_USE_HIP)
 struct Dp4aWork {
     const ExpDesc* tab;

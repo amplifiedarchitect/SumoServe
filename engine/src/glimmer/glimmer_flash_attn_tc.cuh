@@ -3,7 +3,7 @@
 // Clean-room MIT Blackwell / Ampere Tensor-Core GQA-16 & DFlash-2 GQA-4 Attention Engines.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Three standalone Tensor-Core attention kernels (head_dim = 128, sm_80..sm_121a, 0 spills):
 //   1. `launch_flash_prefill_gqa16_tc`: 419-TFLOPS FP16-accum cp.async.cg + ldmatrix.x4/.trans

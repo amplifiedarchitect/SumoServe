@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_attn.cuh - Fused RelPos + Per-Query Sink Flash-GQA (24:8, head_dim=128) + Paged SWA/Global KV (FP16 & FP8)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Exact Inkling-2-Mini Attention Invariants:
 //   - 24 Q heads, 8 KV heads (3:1 GQA), head_dim = 128, zero RoPE

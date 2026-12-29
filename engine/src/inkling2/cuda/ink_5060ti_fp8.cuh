@@ -2,7 +2,7 @@
 // cublasLt FP8 TC, FP16-Acc FlashAttention-2 Prefill, and High-BW Small-M MoE Engine
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // STRICTLY OFF BY DEFAULT (activated ONLY when SUMOSERVE_INK_RTX5060TI=1 && !SUMOSERVE_INK_RTX5060TI_EXACT=1 on sm_120).
 // Stores quantized FP8_E4M3 attention & controller weights IN-PLACE inside InkCudaModel::d_trunk (0 MiB duplicate

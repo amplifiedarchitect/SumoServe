@@ -3,7 +3,7 @@
 // SUMOSERVE_INK_M5MAX=1: hardware-gated to Apple M5 Max (Apple10 + Metal 4 + >=32 GPU cores + >=64 GiB UMA).
 //   - SUMOSERVE_INK_M5MAX_EXACT=1 -> EXACT mode (lossless speedups only; 100% greedy temp=0 bit-identical to OFF)
 //   - SUMOSERVE_INK_M5MAX_EXACT=0/unset -> FAST mode (adds INT8 Q8_ROW NAX trunk, FP8_E4M3 KV, TM=8/16 NAX MoE)
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cstdint>

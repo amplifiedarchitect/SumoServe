@@ -1,7 +1,7 @@
 // tests/cuda/nvfp4_decode_sm120_test.cpp - Parity & benchmark for Blackwell sm_120a hardware NVFP4 grouped decode.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/kernels/iq_kernels.hpp"
 #include "sumoserve/kernels/native_mmvq.hpp"
 #include "sumoserve/kernels/nvfp4_decode_sm120.hpp"

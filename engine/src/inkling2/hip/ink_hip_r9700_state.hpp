@@ -2,7 +2,7 @@
 // Opt-in R9700 (gfx1201, 32 GB) runtime state container & helper kernels.
 // Allocated via std::unique_ptr<R9700State> ONLY when SUMOSERVE_INK_R9700=1 passes the real-card gate.
 // When OFF, r9700_ is nullptr -> ZERO allocations, ZERO extra streams/events, ZERO behavior change.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_r9700_attn.hip.h"

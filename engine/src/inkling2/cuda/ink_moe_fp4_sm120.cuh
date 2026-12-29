@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_moe_fp4_sm120.cuh - Native Blackwell (sm_120a / sm_121a) mxf4nvf4 & mxf8f6f4 MoE interface
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Compiled in its own translation unit (ink_moe_fp4_sm120.cu) with -gencode arch=compute_120a,code=sm_120a
 // (and 121a for DGX Spark GB10) so portable builds (sm_70..sm_121) link cleanly and dispatch here at runtime

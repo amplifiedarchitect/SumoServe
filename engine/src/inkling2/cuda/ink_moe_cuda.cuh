@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_moe_cuda.cuh - Complete Inkling-2-Mini MoE Router + SF4 / MX8 / S_K (paired-2-row) CUDA Kernels
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Zero quality loss:
 //   - Exact Top-8 / 128 sigmoid routing with F32 score-correction bias (bias for selection only, weights from sigmoid,

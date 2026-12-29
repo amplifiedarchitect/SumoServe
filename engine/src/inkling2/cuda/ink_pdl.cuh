@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_pdl.cuh - programmatic dependent launch for the decode graphs: the host half (PERF-STEP lane)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // What it does: after a decode graph is captured, every kernel->kernel edge whose downstream kernel is registered (it starts with INK_PDL_WAIT(), see
 // ink_pdl_dev.cuh) is changed to a programmatic edge on the "all blocks of the upstream kernel have begun" port. The downstream kernel's blocks then start

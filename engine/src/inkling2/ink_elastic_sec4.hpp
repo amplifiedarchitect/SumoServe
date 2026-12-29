@@ -1,7 +1,7 @@
 // engine/src/inkling2/ink_elastic_sec4.hpp - Elastic VMM Expert Pool & 32-Token Heat Tracker
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Connects `sumoserve::core::VmmRange` (CUDA & ROCm 6+ HIP 2 MiB virtual memory) to Inkling-2-Mini's Section 4 expert
 // pool (`d_sec4`) so that:

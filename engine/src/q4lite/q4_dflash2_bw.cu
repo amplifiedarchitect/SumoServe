@@ -1,6 +1,6 @@
 // src/q4lite/q4_dflash2_bw.cu - Native Blackwell sm_120 DFlash2 drafter for sumoserve-q4-lite.
 //
-// Clean-room SumoServe-MIT implementation reusing SumoServe's sm_120 DFlash2 kernels (sumoserve/kernels/dflash2.hpp)
+// Clean-room implementation (MIT) reusing SumoServe's sm_120 DFlash2 kernels (sumoserve/kernels/dflash2.hpp)
 // and Ultra.sumoserve's resident embed_tokens + q4_vhead_bw bit-plane S8_K head (0 MiB extra draft head VRAM!).
 #include "q4_dflash2_bw.hpp"
 #include "q4_bw.hpp"

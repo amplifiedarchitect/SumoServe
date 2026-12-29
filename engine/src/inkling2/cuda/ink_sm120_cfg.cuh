@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_sm120_cfg.cuh - the one per-device switch set of the RTX 50 (sm_120) fast mode
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // The decision itself (switch names, aliases, the card table, "refuse cleanly") lives in sumoserve/core/ink_sm120_table.hpp, which has no CUDA
 // dependency and a unit test. This header reads the device once (name, cc, SMs, VRAM), asks it, caches the answer per device ordinal, and

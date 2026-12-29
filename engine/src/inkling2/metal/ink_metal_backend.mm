@@ -1,5 +1,5 @@
 // engine/src/inkling2/metal/ink_metal_backend.mm - InkBackend plugin for Apple Silicon Metal (sumoserve-inkling)
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "../ink_backend.h"
 #include "../ink_vision.h"
 #include "sumoserve/core/ink_kv_rule.hpp"

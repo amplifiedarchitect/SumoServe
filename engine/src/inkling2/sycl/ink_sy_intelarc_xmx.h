@@ -1,7 +1,7 @@
 // ink_sy_intelarc_xmx.h - Zero-oneMKL Native SG16 joint_matrix XMX, Vectorized LSC, GPU Active-Expert Planner,
 // Paged FP8_E4M3 KV, BF16 ShortConv, Intra-Chunk SWA Fix, and Top-128 Candidate Extraction for Intel Arc SYCL.
 // CRITICAL BATTLEMAGE B70 RULE: 100% INK_REQD_SG16 (ZERO reqd_sub_group_size(8) anywhere!).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <sycl/sycl.hpp>

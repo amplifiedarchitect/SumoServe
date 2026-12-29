@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_cuda.cuh - Portable NVIDIA CUDA primitives for Inkling-2-Mini (sm_70 .. sm_121a)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Covers Volta (sm_70), Turing (sm_75), Ampere (sm_80/86), Ada (sm_89), and Blackwell (sm_120/120a/121/121a)
 // on both Linux (x86_64 + aarch64) and Windows (MSVC/NVCC).
@@ -17,8 +17,8 @@
 #include <cublas_v2.h>
 #include "ink_pdl_dev.cuh"
 
-// MERGED from amplifiedarchitect/SumoServe (MIT, kuraneko1/_ryu15_): two-axis SM x VRAM
-// automatic profile selection. Credit: kuraneko1 (_ryu15_), amplifiedarchitect/SumoServe (MIT).
+// MERGED from the project this engine is built on (MIT, kuraneko1/_ryu15_): two-axis SM x VRAM
+// automatic profile selection. Credit: kuraneko1 (_ryu15_), the project this engine is built on (MIT).
 #include "sumoserve/inkling2/profile_rules.hpp"
 
 #include <cstddef>
@@ -116,7 +116,7 @@ inline int current_sm_arch(int dev = 0) {
     return cached_sm;
 }
 
-// MERGED from amplifiedarchitect/SumoServe (MIT): select the measured SM x VRAM profile for
+// MERGED from the project this engine is built on (MIT): select the measured SM x VRAM profile for
 // this GPU. Returns a pure-C++ table entry (no CUDA dependency in its own TU);
 // unmeasured cards take the conservative Generic defaults. Explicit CLI flags /
 // env overrides still win at the caller, per SumoServe's measured-only rule.

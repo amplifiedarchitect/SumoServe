@@ -9,7 +9,7 @@
 //      - __builtin_amdgcn_s_setprio(1/0) on gfx12; #pragma unroll 1/2 on gfx11 to keep VGPRs <= 128 (zero spills).
 //   2. Legacy FP16 WMMA fallback (gfx11/gfx12, selected when NCX_GROUPED_I8=0 for A/B).
 //   3. Zero-spill RDNA2 (gfx1030/1031/1032) grouped prefill using __builtin_amdgcn_fdot2 (v_dot2_f32_f16), 64x16 tile, 4 acc/thread.
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 static int g_grouped_i8 = 0;

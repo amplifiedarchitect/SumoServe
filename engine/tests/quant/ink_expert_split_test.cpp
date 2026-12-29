@@ -1,7 +1,7 @@
 // tests/quant/ink_expert_split_test.cpp - the row-split expert evaluation used by the hybrid CPU pool at decode
 // (expert_m1_gu_rows / expert_m1_act / expert_m1_dn_rows) must give the same BITS as eval_inkling2_expert for every
 // split of the rows, for SF4, MX8, S2_K..S8_K and GGUF_RAW experts, in any order the slices run.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/artifact/gguf_reader.hpp"
 #include "sumoserve/inkling2/inkling2_loop.hpp"
 #include "sumoserve/quant/sk_codecs.hpp"

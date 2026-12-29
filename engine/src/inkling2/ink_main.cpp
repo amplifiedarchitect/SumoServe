@@ -1,6 +1,6 @@
 // engine/src/inkling2/ink_main.cpp - Standalone `sumoserve-inkling` Shape-Engine Binary for Inkling-2-Mini (.sumoserve v1.1)
 // Supports: --version, --info, --export-tokenizer, --selfcheck, --bench (--parallel 1|4|8|32|64), --kld-eval, --serve, and direct CLI generation.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

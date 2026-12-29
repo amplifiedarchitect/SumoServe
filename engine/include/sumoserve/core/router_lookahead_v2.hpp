@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Harin Mani Karri
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // include/sumoserve/core/router_lookahead_v2.hpp - 2-Layer Router Lookahead (L+1, L+2) with
 // Shared-Expert Residual Input, Folded Router Weight Helper, and Zero-Drop Latest-Submission Mailbox.

@@ -2,7 +2,7 @@
 // Compiled ONLY with -mavx2 -mfma -mf16c (MSVC /arch:AVX2) when SUMOSERVE_ISA_FLOOR allows AVX2;
 // guarded at runtime by sumoserve::quant::caps().avx2 so non-AVX2 CPUs (e.g. Ivy Bridge Xeon E5 v2, #6618)
 // never execute an AVX2/FMA instruction.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "ink_host_avx2.h"
 #include "sumoserve/quant/isa.hpp"
 

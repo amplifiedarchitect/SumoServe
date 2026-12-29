@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_dflash2_path.cuh - where the opt-in DFlash 2 drafter's weights are (SUMOSERVE_INK_DRAFTER=dflash2); no CUDA here
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include <cctype>

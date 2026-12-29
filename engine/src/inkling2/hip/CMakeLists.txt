@@ -1,7 +1,7 @@
 # engine/src/inkling2/hip/CMakeLists.txt - Multi-Gen AMD ROCm/HIP Backend plugin for sumoserve-inkling
 # Supports RDNA4 (gfx1200/1201), RDNA3/3.5 (gfx1100/1101/1102, gfx1103 780M, gfx1150 890M, gfx1151 Strix Halo),
 # and RDNA2 (gfx1030/1031/1032, zero WMMA intrinsics).
-# MIT License, see LICENSE
+# MIT License, see notices/ENGINE-MIT.txt
 
 if(NOT DEFINED SUMOSERVE_HIP_ARCHS OR "${SUMOSERVE_HIP_ARCHS}" STREQUAL "")
   set(SUMOSERVE_HIP_ARCHS "gfx1200;gfx1201;gfx1100;gfx1101;gfx1102;gfx1103;gfx1150;gfx1151;gfx1152;gfx1153;gfx1170;gfx1171;gfx1172;gfx1250;gfx1030;gfx1031;gfx1032")

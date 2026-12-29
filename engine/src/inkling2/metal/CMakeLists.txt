@@ -1,5 +1,5 @@
 # engine/src/inkling2/metal/CMakeLists.txt - Apple Silicon Metal backend plugin for sumoserve-inkling
-# MIT License, see LICENSE
+# MIT License, see notices/ENGINE-MIT.txt
 
 enable_language(OBJCXX)
 set(CMAKE_OBJCXX_STANDARD 20)

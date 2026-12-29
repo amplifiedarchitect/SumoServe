@@ -4,7 +4,7 @@
 // No VNNI: u8 x s8 goes through VPMADDUBSW + VPMADDWD, which is exact for these ranges (u <= 63 for S6, |p| <= 128 for S8), so the integer sums
 // equal the AVX2 / plain C++ ones and the S_K results equal the AVX2 ones to the last bit (same float order). SF4 and MX8 sum in 16 lanes, so
 // they differ from AVX2 by float rounding only.
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 // Nothing in this file runs unless available() (ink_host_avx512_gate.cpp, a baseline-flag TU: a compiler may use AVX-512 anywhere in a TU built
 // with these flags, so even the gate must not live here) said yes.
 #include "ink_host_avx512.h"

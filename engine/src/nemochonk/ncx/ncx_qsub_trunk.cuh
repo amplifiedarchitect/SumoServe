@@ -11,7 +11,7 @@
 // Prefill (M >= 16, sm_75+): reuses pptrunk::k_pp_xq + 3-stage cp.async pipeline unpacking packed B tiles
 // from shared memory directly into mma.sync.m16n8k32 s8 register fragments (zero BF16 weight expansion).
 //
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 namespace qsub {

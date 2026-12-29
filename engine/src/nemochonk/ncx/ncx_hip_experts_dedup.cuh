@@ -5,7 +5,7 @@
 // same window. Grouping pairs by expert_id on-device (zero host sync, 100% hipGraph-capturable) lets each unique expert
 // load and decode its weight slab ONCE across up to 4 tokens, cutting T=2..8 verify expert bandwidth by 25-45% while
 // preserving bit-exact row-invariant arithmetic (identical K-order, fmaf chain, and warp reduction as sm86q::k_w1q/k_w2q).
-// MIT License, see LICENSE, SPDX-License-Identifier: MIT.
+// MIT License, see notices/ENGINE-MIT.txt, SPDX-License-Identifier: MIT.
 #pragma once
 
 namespace hipdedup {

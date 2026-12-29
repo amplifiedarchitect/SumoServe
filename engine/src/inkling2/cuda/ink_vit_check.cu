@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_vit_check.cu - the GPU picture reader against the CPU reference, on the same pictures
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // Usage: sumoserve-inkling-vit-check --vision Inkling-2-Mini-Vision.sumoserve --image A.png [--image B.jpg ...] [--reps 3] [--cpu-cache DIR] [--skip-cpu]
 //

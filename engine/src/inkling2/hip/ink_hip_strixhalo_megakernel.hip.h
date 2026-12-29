@@ -5,7 +5,7 @@
 //       with FP32 per-row outer scales while packing smooth channels into 4-bit E2M1 SF4 (~355 MiB vs 1.37 GiB BF16).
 //     - Transcodes MX8 Coda experts (8.21 MiB -> 4.27 MiB) into uniform CODE_SF4 at load (FAST mode only).
 //     - Strictly opt-in under SUMOSERVE_INK_STRIXHALO=1 (FAST mode only; ZERO effect when OFF or EXACT).
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #pragma once
 
 #include "ink_hip_strixhalo_decode.hip.h"

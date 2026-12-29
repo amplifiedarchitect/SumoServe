@@ -1,7 +1,7 @@
 // engine/src/inkling2/cuda/ink_pdl_kernels.cuh - which kernels may start early (PERF-STEP lane)
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // EVERY kernel registered here starts with INK_PDL_WAIT() (the first statement, before any early return). Add a kernel to this list only together with that
 // line; a kernel that is not listed is launched with its ordinary edges and nothing else changes. See ink_pdl.cuh.

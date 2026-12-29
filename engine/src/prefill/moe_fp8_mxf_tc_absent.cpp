@@ -1,7 +1,7 @@
 // src/prefill/moe_fp8_mxf_tc_absent.cpp - stub for builds without sm_120a / sm_121a mxf8f6f4 kernels.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 #include "sumoserve/prefill/moe_fp8_mxf_tc.hpp"
 
 #include <cstdio>

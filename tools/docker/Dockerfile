@@ -125,7 +125,7 @@ LABEL org.opencontainers.image.title="SumoServe" \
       org.opencontainers.image.documentation="https://github.com/amplifiedarchitect/SumoServe/blob/main/docs/DOCKER.md" \
       org.opencontainers.image.description="SumoServe local LLM server (Terminal + engine package), flavor ${FLAVOR}" \
       org.opencontainers.image.version="${SUMOSERVE_VERSION}" \
-      org.opencontainers.image.licenses="see LICENSE" \
+      org.opencontainers.image.licenses="see LICENSE.md" \
       com.sumoserve.flavor="${FLAVOR}" \
       com.sumoserve.engine="${ENGINE_LABEL}"
 

@@ -12,7 +12,7 @@
 // MIT licence, Copyright (c) 2023-2026 The ggml authors (licence text: engine/third_party/ggml/LICENSE). Derived: the block layouts of part 1 and the
 // codebooks of part 2 (iq2xxs_grid, iq2xs_grid, iq2s_grid, iq3xxs_grid, iq3s_grid, iq1s_grid, ksigns_iq2xs, kmask_iq2xs, kvalues_iq4nl and kvalues_fp4),
 // which are the GGUF formats as ggml/src/ggml-common.h defines them (about 1,490 of 1,910 lines). The generator, the surrounding
-// guards and the SumoServe-only layouts (Q2_0) are MIT License, see LICENSE
+// guards and the SumoServe-only layouts (Q2_0) are MIT License, see notices/ENGINE-MIT.txt
 
 // ============================================================================================================ part 1: block layouts
 #ifndef GGML_COMMON_DECL

@@ -3,7 +3,7 @@
 // Clean-room MIT Blackwell (sm_120a / sm_121a) cuBLASLt MXFP8 (VEC32_UE8M0) tiled dense prefill.
 //
 // MIT License
-// MIT License, see LICENSE
+// MIT License, see notices/ENGINE-MIT.txt
 //
 // - Single-kernel FP32 [T, K] -> E4M3 + swizzled UE8M0 per-32 activation quantizer (zero extra amax/scale passes).
 // - Single-kernel direct GGUF tile dequant -> E4M3 + swizzled UE8M0 covering all 24 GGUF formats (zero FP16/BF16 temp).
