@@ -19,7 +19,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import SERVICE, __version__, paths, settings, switch, system
+from . import SERVICE, __version__, models, paths, settings, switch, system
 
 HERE = Path(__file__).resolve().parent
 
@@ -66,7 +66,7 @@ def _handler(setup, on_retry=None):
                 snap = setup.snapshot()
                 info = settings.setup_info()
                 snap["choice"] = {"source": info.get("model_source"), "folder": info.get("model_folder") or "",
-                                  "model": info.get("model"), "model_dir": str(switch.own_folders(info)[0])}
+                                  "model": info.get("model") or models.first(), "model_dir": str(switch.own_folders(info)[0])}
                 snap["version"] = __version__
                 return self._json(200, snap)
             if found := web_file(path):

@@ -33,8 +33,18 @@ NVFP4_FILES = (
 BEFORE = {f"{name}-{pin[0][:8]}": name for name, pin in q.GGUF_SHARD1_BEFORE.items()}
 
 
+# Community builds made from one of Unsloth's, with the same formats and size: only the first file is their own.
+VARIANTS = {
+    "UD-Q2_K_XL-abliterated": {
+        "of": "UD-Q2_K_XL", "title": "UD-Q2_K_XL uncensored (SC117, Mac)",
+        "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF", "revision": "bcecd41730a26cb047d276ed1597d60eeeff0214",
+        "remote": "UD-Q2_K_XL/Qwen4-35B-A3B-abliterated-UD-Q2_K_XL-00001-of-00002.gguf",
+        "bytes": 16_161_538_144, "sha256": "e06c3110cdf164b0e6cb7149174133a2f79c99bec81fd9b334fa2bfe3d1e2951"},
+}
+
+
 def _base(name: str) -> str:
-    return BASE if name == NVFP4 else BEFORE.get(name, name)
+    return BASE if name == NVFP4 else VARIANTS[name]["of"] if name in VARIANTS else BEFORE.get(name, name)
 
 
 def _build_nvfp4() -> dict:
@@ -58,11 +68,14 @@ def build(name: str) -> dict:
         elif role == "shard1" and kind in q.GGUF_SHARD1_BEFORE:       # its own name: the download never replaces the file from before
             local = local.replace("-00001-of-", "-v3.5-00001-of-")
         out.append({"role": role, "name": local, "remote": remote[role], "bytes": size, "sha256": sha, "repo": repo, "revision": rev})
+    own = VARIANTS.get(name)
+    if own:
+        out[0].update({k: own[k] for k in ("remote", "bytes", "sha256", "repo", "revision")}, name=own["remote"].rsplit("/", 1)[-1])
     repo, rev = out[0]["repo"], out[0]["revision"]
-    title = row.get("title", kind)
+    title = own["title"] if own else row.get("title", kind)
     return {"build_title": title.replace(")", ", earlier version)") if name in BEFORE else title, "repo": repo, "revision": rev, "files": out,
             "prepared_gb": round((row["trunk_view"] + row["pack"]) / 1e9 + 0.2, 1), "bits_per_weight": row.get("bpw"),
-            "fits_card_gib": row.get("vram_min_gib")}
+            "fits_card_gib": row.get("vram_min_gib"), "backends": list(q.kq_backends(kind))}
 
 
 def pack_dir(quant: str, prep: Path) -> Path:

@@ -87,7 +87,7 @@ class Setup:
     def _work(self):
         info = settings.setup_info()
         models.refresh()                         # the server may have read a newer list since this process started
-        wanted = info.get("model") or models.DEFAULT
+        wanted = info.get("model") or models.first()
         model = models.CATALOG.get(wanted)
         self.set(step=0, detail="Memory and disk" if sys.platform == "darwin" else "Graphics card, memory and disk", pct=0, model=_row(model) if model else None)
         hw = hardware.survey(switch.own_folders(info)[0])

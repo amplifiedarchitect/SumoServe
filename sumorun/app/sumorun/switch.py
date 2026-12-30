@@ -54,7 +54,7 @@ def prep_dir(model_id: str, info: dict) -> Path:
 
 def current(info: dict) -> str | None:
     """The model in use, or the one being set up; None until one is chosen."""
-    return None if info.get("later") else info.get("model") or models.DEFAULT
+    return None if info.get("later") else info.get("model") or models.first()
 
 
 def typed_folder(path: str) -> Path:
@@ -114,7 +114,7 @@ def choose(source: str, folder: str = "", model_id: str = "", prepared: str = ""
     elif folder and Path(folder) != own_folders(info)[0]:
         new.update(_download_to(info, Path(folder)))
     new.update(prep_base=prepared or str(prep_bases(new)[0]))
-    settings.save_setup(**{**new, "prep_dir": str(prep_dir(new.get("model") or models.DEFAULT, new))})
+    settings.save_setup(**{**new, "prep_dir": str(prep_dir(new.get("model") or models.first(), new))})
     return True
 
 

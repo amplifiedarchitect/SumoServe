@@ -2,12 +2,18 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.14
+
+- **Mac: a new install starts with UD-Q2_K_XL.** On a Mac mini M4 with 16 GB of memory it writes 19 tokens a second, where UD-IQ4_XS writes 15.5, and the download is 28.6 GB instead of 32.9. A Mac that is already set up keeps its model; the other one is in Advanced settings > Model.
+- **Mac: an uncensored build that runs there.** SC117's abliterated UD-Q2_K_XL is in Advanced settings > Model. With UD-Q2_K_XL already on the Mac it downloads 16.2 GB: they share their other files.
+- **Mac: the model list shows only the builds that run there.** It also listed four builds in number formats the Mac's engine does not read yet.
+
 ## 0.1.13
 
 - **Two new Qwen4 builds from Unsloth (Dynamic v3.5): UD-IQ3_S and UD-Q2_K_XL.** Both need less memory than UD-IQ4_XS, which stays the default. Find them in Advanced settings > Models.
 - **UD-IQ3_XXS and UD-Q4_K_XL have a newer version.** If you use one of them, the list shows the new one with an Update button. The one you have keeps working until you change it.
 - With one of these already on your PC, another one downloads 16 to 25 GB instead of 29 to 37: they share their second file.
-- **Qwen4 needs much less RAM on a 24 GB card.** RAM now holds only the parts of the model that do not fit on the card. On an RTX 3090 Ti, UD-IQ4_XS takes about 6 GB of RAM instead of 26, at the same speed.
+- **Qwen4 needs much less RAM on a 24 GB card.** RAM now holds only the parts of the model that do not fit on the card. On an RTX 3090 Ti, UD-IQ4_XS keeps about 3 GB of the model in RAM instead of 17, at the same speed.
 - **Faster on PCs with 32 GB of RAM or less.** SumoServe now keeps 4 GB of RAM free there instead of 8, so more of the model stays in RAM. On a GTX 1070 Ti with 32 GB of RAM, UD-IQ4_XS writes 50 tokens a second instead of 35. Your own number in "RAM kept free" stays.
 
 ## 0.1.12

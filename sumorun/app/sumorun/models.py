@@ -16,6 +16,7 @@ from . import __version__, components, feeds, hardware, paths, settings
 HF_HOST = "https://huggingface.co"
 CATALOG_FILE = Path(__file__).resolve().parent / "catalog.json"
 DEFAULT = "qwen4-35b-a3b"
+MAC_DEFAULT = "qwen4-35b-a3b-ud-q2_k_xl"     # a Mac reads experts from its SSD: the smallest build is the fastest
 SMALL = 100 << 20                   # a tokenizer or a template: the same name in every model
 FAMILIES: dict = {}                 # id -> module, as the server folder in use brings them
 CATALOG: dict = {}
@@ -59,11 +60,13 @@ def _row(entry: dict) -> dict:
 
 
 def _resolve(entry: dict, card_gib: float) -> dict:
+    if sys.platform == "darwin":
+        entry = {**entry, **entry.get("mac", {})}          # what a Mac's list says of it
     family = FAMILIES[entry.get("family", "qwen4")]
     return {"id": entry["id"], "title": family.INFO["title"], "quant": entry["build"], "group": entry["group"],
             "summary": entry["summary"], "license": family.INFO["license"], "fits_card_gib": card_gib, "card_gib": card_gib,
             "tested": entry.get("tested"), "beta": bool(entry.get("beta")), "card_compute": entry.get("card_compute"), "newer": entry.get("newer"), "known_issues": list(entry.get("known_issues") or []),
-            **family.build(entry["build"]), **_row(entry)}
+            **family.build(entry["build"]), **({"backends": entry["backends"]} if entry.get("backends") else {}), **_row(entry)}
 
 
 def _runs(e: dict) -> bool:
@@ -72,7 +75,7 @@ def _runs(e: dict) -> bool:
 
 def _from_feed(e: dict) -> dict:
     """A feed entry as a catalog row (the feed's schema has checked every field)."""
-    return {"quant": e["build"], "beta": False, "card_compute": None, "newer": None,
+    return {"quant": e["build"], "beta": False, "card_compute": None, "newer": None, "backends": None,
             **{k: e[k] for k in ("id", "title", "group", "build_title", "summary", "license", "repo", "revision", "page", "files",
                                  "prepared_gb", "fits_card_gib", "bits_per_weight", "card_gib", "tested", "known_issues")},
             **_row(e)}
@@ -122,7 +125,16 @@ def offered(model_id: str, current: str | None = None, hw: dict | None = None, h
     # a Mac's chip has no "cc"
     if hw and m.get("card_compute") and model_id != current and not any((g.get("cc") or [0])[0] >= m["card_compute"] for g in hw.get("gpus") or []):
         return False
-    return not hw or components.has_engine(m["family"], m["engine"], hardware.engine_for(hw))
+    kind = hardware.engine_for(hw) if hw else None
+    # "backends": the engines with code for the build's number formats
+    if kind and m.get("backends") and ("metal" if kind == "metal" else "cuda") not in m["backends"]:
+        return False
+    return not hw or components.has_engine(m["family"], m["engine"], kind)
+
+
+def first() -> str:
+    """The model a new install starts with."""
+    return MAC_DEFAULT if sys.platform == "darwin" and MAC_DEFAULT in CATALOG else DEFAULT
 
 
 def replaces(model_id: str) -> str | None:
