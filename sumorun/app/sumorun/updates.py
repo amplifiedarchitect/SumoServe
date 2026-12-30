@@ -377,16 +377,23 @@ def _app_view() -> dict | None:
     return {**out, "state": "available"}
 
 
+def _news(model_id: str, info: dict) -> bool:
+    """A new version of a build is news only where the one before is."""
+    old = models.CATALOG.get(models.replaces(model_id) or "")
+    return old is None or switch.complete(old, switch.on_disk(old, info))
+
+
 def _model_view() -> dict | None:
-    rec = record()
-    hw = settings.setup_info().get("hardware")
+    rec, info = record(), settings.setup_info()
+    hw = info.get("hardware")
     fresh = [m for m in models.published() if m["published"] > rec.get("since", "9999") and m["id"] not in rec.get("seen", [])
-             and models.offered(m["id"], hw=hw)]
+             and models.offered(m["id"], hw=hw) and _news(m["id"], info)]
     if not fresh:
         return None
     m = max(fresh, key=lambda x: x["published"])
     alone = sum(x["title"] == m["title"] for x in models.CATALOG.values()) == 1
-    return {"id": m["id"], "title": m["title"] if alone else f"{m['title']} {m['build_title']}",
+    title = m["title"] if alone else f"{m['title']} {m['build_title']}"
+    return {"id": m["id"], "title": f"A newer {title}" if models.replaces(m["id"]) else title,
             "page": models.hf_page(models.CATALOG[m["id"]])}
 
 

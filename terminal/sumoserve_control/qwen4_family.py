@@ -1350,11 +1350,13 @@ def v2_mark_state(text) -> str:
 BUILD_ABOUT = {
     "UD-Q4_K_XL": "Unsloth's UD-Q4_K_XL GGUF of the model (community-supported); prepared for the engine at install",
     "UD-IQ4_XS": "Unsloth's UD-IQ4_XS GGUF of the model (community-supported): faster, fits fully on a 24 GB card; prepared for the engine at install",
-    "UD-IQ3_XXS": "Unsloth's UD-IQ3_XXS GGUF of the model (community-supported): the smallest, for 12 to 16 GB cards; prepared for the engine at install",
+    "UD-IQ3_XXS": "Unsloth's UD-IQ3_XXS GGUF of the model (community-supported): small, for 12 to 16 GB cards; prepared for the engine at install",
     "UD-Q5_K_XL": "Unsloth's UD-Q5_K_XL GGUF of the model (community-supported); prepared for the engine at install",
     "UD-Q6_K_XL": "Unsloth's UD-Q6_K_XL GGUF of the model (community-supported); prepared for the engine at install",
     "UD-Q8_K_XL": "Unsloth's UD-Q8_K_XL GGUF of the model (community-supported); prepared for the engine at install",
     "UD-Q4_K_M": "Unsloth's UD-Q4_K_M GGUF of the model (community-supported): a little smaller than UD-Q4_K_XL; prepared for the engine at install",
+    "UD-IQ3_S": "Unsloth's UD-IQ3_S GGUF of the model (community-supported): between UD-IQ3_XXS and UD-IQ4_XS; prepared for the engine at install",
+    "UD-Q2_K_XL": "Unsloth's UD-Q2_K_XL GGUF of the model (community-supported): Unsloth's smallest here; prepared for the engine at install",
     "GSQ-RCO-IQ2_S": "ISTA-DASLab's GSQ-RCO IQ2_S GGUF of the model, 2.75 bits per weight (community-supported): the smallest, for 16 GB cards; has its own draft layer; prepared for the engine at install",
     "GSQ-RCO-Q2_K_XL": "ISTA-DASLab's GSQ-RCO Q2_K_XL GGUF of the model, 3.00 bits per weight (community-supported): compact K-quant mix for 12 to 16 GB cards; has its own Dec-7 draft layer; prepared for the engine at install",
     "GSQ-RCO-IQ3_XXS": "ISTA-DASLab's GSQ-RCO IQ3_XXS GGUF of the model, 3.25 bits per weight (community-supported): the best quality of ISTA's small builds; has its own draft layer; prepared for the engine at install",
@@ -1379,13 +1381,13 @@ BUILD_ABOUT = {
 #: ONE table.  The files: the model in two shards (shard 2 holds the PLE table, per_layer_token_embd 11.5 GB IQ4_NL, which the engine reads with --ple-gguf), the MTP sidecar
 #: MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf (setup builds the engine's rt file from it with tools/mtp_qwen4_rt.py) and mmproj-BF16.gguf for pictures.  Install runs tools/qwen4_split_gguf.py (it writes a
 #: 40-block trunk view, trunk40.gguf) and then iq_pack.  Engine argv: --native trunk40.gguf --native-dense-gguf trunk40.gguf --ple-gguf <shard 2>, plus --mtp <rt> --spec 4.
-GGUF_BUILDS = ("UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL", "UD-Q4_K_M", "GSQ-RCO-IQ2_S", "GSQ-RCO-Q2_K_XL", "GSQ-RCO-IQ3_XXS", "GSQ-RCO-IQ3_S",
+GGUF_BUILDS = ("UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS", "UD-Q5_K_XL", "UD-Q6_K_XL", "UD-Q8_K_XL", "UD-Q4_K_M", "UD-IQ3_S", "UD-Q2_K_XL", "GSQ-RCO-IQ2_S", "GSQ-RCO-Q2_K_XL", "GSQ-RCO-IQ3_XXS", "GSQ-RCO-IQ3_S",
                "GSQ-RCO-IQ3_XXS-abliterated", "GSQ-RCO-IQ2_S-abliterated",
                "UkisAI-GSQ-RCO-IQ2_S", "UkisAI-GSQ-RCO-Q2_K_XL", "UkisAI-GSQ-RCO-IQ3_XXS", "UkisAI-GSQ-RCO-IQ3_S",
-               "GSQ-RCO-Q3_K_XXS", "GSQ-RCO-Q3_K", "GSQ-RCO-Q3_K_XL", "GSQ-RCO-Q4_K_S")      # Unsloth's seven quants, then ISTA-DASLab's four Dec-7 GSQ-RCO GGUFs, then SC117's two abliterated ones (ABL_BUILDS), UkisAI's four Swift builds (UKIS_BUILDS) and ISTA-DASLab's four K-quant builds (KQ_BUILDS): GSQ_BUILDS; the first is the default pick
+               "GSQ-RCO-Q3_K_XXS", "GSQ-RCO-Q3_K", "GSQ-RCO-Q3_K_XL", "GSQ-RCO-Q4_K_S")      # Unsloth's nine quants, then ISTA-DASLab's four Dec-7 GSQ-RCO GGUFs, then SC117's two abliterated ones (ABL_BUILDS), UkisAI's four Swift builds (UKIS_BUILDS) and ISTA-DASLab's four K-quant builds (KQ_BUILDS): GSQ_BUILDS; the first is the default pick
 #: 0.1.76 (lane ISTA + Intel SYCL): ISTA-DASLab's Dec-7 GSQ-RCO GGUFs, appended after the six: their own repo (revision 57c1c9fe6aeb68330d48cbe970f17e514896ba88, the files with Qwen's new draft layer), the PLE table of Unsloth's Q8_0 shard (same bytes as ISTA's
 #: ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf), the updated Dec-7 MTP draft layer is block blk.40 inside the file.  Offered on NVIDIA, AMD and Intel Arc (SYCL) with an engine >= ENGINE_FEATURE_MIN["gsq_rco"].
-GSQ_BUILDS = GGUF_BUILDS[7:]                                  # the GSQ-RCO builds (ISTA's four, SC117's two abliterated, UkisAI's four Swift), appended after the seven
+GSQ_BUILDS = GGUF_BUILDS[9:]                                  # the GSQ-RCO builds (ISTA's four, SC117's two abliterated, UkisAI's four Swift), appended after the nine
 #: SC117's abliterated GSQ-RCO GGUFs (SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF, Apache-2.0): ISTA's IQ3_XXS / IQ2_S shard 1 with 78 middle-layer writers (L8-L33) changed to lower refusals and every other
 #: tensor, the Dec-7 draft layer blk.40 included, byte-identical to ISTA's (same size, same layout: the trunk view, the in-file drafter and the PLE table are ISTA's).  Opt-in only: never recommended by the fit rule.
 ABL_BUILDS = ("GSQ-RCO-IQ3_XXS-abliterated", "GSQ-RCO-IQ2_S-abliterated")
@@ -1409,17 +1411,17 @@ GGUF_BUILD = "UD-Q4_K_XL"                                     # the default GGUF
 GGUF_TITLE = "UD-Q4_K_XL (Unsloth GGUF)"
 ALL_BUILDS = BUILDS + GGUF_BUILDS
 GGUF_REPO = "unsloth/Qwen4-35B-A3B-GGUF"                   # public Hugging Face, never re-hosted
-GGUF_REVISION = "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c"   # 2026-12-07 Unsloth MTP update (blk.40.* updated; blk.0..39, PLE shard 2, mmproj byte-identical to 85a51187); setup.py builds the file addresses from the repo, this revision and the path
-#: THE per-quant table (all six Unsloth rows at GGUF_REVISION 252c8a4e; earlier 2026-12-04 85a51187 shard 1 hashes are accepted in GGUF_FILES_EARLIER without re-downloading).  Only shard 1 differs per quant: (local name, bytes, sha256 = the HF LFS oid, checked after the download).  `trunk_view` is the
+GGUF_REVISION = "e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda"   # 2026-12-29, Unsloth Dynamic v3.5; the PLE shards, the picture reader and every row not in GGUF_SHARD1_BEFORE, UD-IQ3_S or UD-Q2_K_XL are the same bytes as at 252c8a4e
+#: THE per-quant table (the Unsloth rows at GGUF_REVISION, UD-Q8_K_XL at its own; an install with the files before v3.5 keeps them: GGUF_SHARD1_BEFORE).  Only shard 1 differs per quant: (local name, bytes, sha256 = the HF LFS oid, checked after the download).  `trunk_view` is the
 #: size of the prepared trunk view (qwen4_split_gguf) and `pack` the iq_pack output, `extra_gb` the disk the install writes beyond the download (trunk view + pack + the drafter runtime), `vram_min_gib` the
 #: card that holds the trunk (below it the rest streams from RAM: a warning, never a block), `top1`/`kl` the golden probe against BF16.  trunk_view for UD-IQ4_XS is an ESTIMATE (not run); every other number was measured.
 GGUF_QUANTS = {
-    "UD-Q4_K_XL": {"title": "UD-Q4_K_XL (Unsloth GGUF)", "hint": "the default Unsloth pick", "top1": 0.9769, "kl": 0.0153, "vram_min_gib": 22.0, "extra_gb": 27.0, "trunk_view": 24_125_226_112, "pack": 782_000_000,
-                   "shard1": ("Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", 24_719_106_144, "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6")},
+    "UD-Q4_K_XL": {"title": "UD-Q4_K_XL (Unsloth GGUF)", "hint": "the default Unsloth pick", "top1": 0.9769, "kl": 0.0153, "vram_min_gib": 22.0, "extra_gb": 27.0, "trunk_view": 24_502_672_512, "pack": 782_000_000,
+                   "shard1": ("Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", 25_096_552_544, "a890a0e126b81d9718d67d35f848c6e92d63d25e34984d4d2d663cedb40fd9ce")},
     "UD-IQ4_XS": {"title": "UD-IQ4_XS (Unsloth GGUF)", "hint": "faster, fits fully on a 24 GB card", "top1": 0.9705, "kl": 0.0207, "vram_min_gib": 20.0, "extra_gb": 23.0, "trunk_view": 20_000_000_000, "pack": 800_000_000,
                   "shard1": ("Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", 20_516_282_464, "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832")},
-    "UD-IQ3_XXS": {"title": "UD-IQ3_XXS (Unsloth GGUF)", "hint": "the smallest, for 12 to 16 GB cards", "top1": 0.9644, "kl": 0.0337, "vram_min_gib": 16.0, "extra_gb": 19.5, "trunk_view": 16_728_177_792, "pack": 819_744_211,
-                   "shard1": ("Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf", 17_214_963_808, "baf836c679dd4613b4a91948a70e9aa7ca7ce4f5195083f9e46b60b6c0cd9f30")},
+    "UD-IQ3_XXS": {"title": "UD-IQ3_XXS (Unsloth GGUF)", "hint": "small, for 12 to 16 GB cards", "top1": 0.9644, "kl": 0.0337, "vram_min_gib": 16.0, "extra_gb": 19.5, "trunk_view": 16_815_078_528, "pack": 819_744_211,
+                   "shard1": ("Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf", 17_301_864_544, "0a55bfdb706aef740d138c4d1c4c0ac19ca4d715eaf5c37523bb0a028edc20e4")},
     # 0.2.27 (Q4-UD): the Q5 / Q6 / Q8 quants.  trunk_view and pack are the sizes the install wrote (5090 box, 2026-12-04); extra_gb = trunk view + pack + about 2 GB for the drafter runtime.  top1 / kl (None = not run yet), vram_min_gib: see the notes.  An MoE: the trunk that does not fit
     # the card streams from RAM / SSD, so vram_min_gib is only the "everything on the card" floor (a hint, never a block).  `ple` names the PLE table shard of the quant (GGUF_PLE_SHARDS: it is NOT the same file in every quant).
     "UD-Q5_K_XL": {"title": "UD-Q5_K_XL (Unsloth GGUF)", "hint": "higher quality", "top1": 0.9792, "kl": 0.0128, "vram_min_gib": 31.0, "extra_gb": 30.0, "trunk_view": 27_130_969_216, "pack": 819_744_320, "ple": "Q5_1",
@@ -1427,12 +1429,18 @@ GGUF_QUANTS = {
     "UD-Q6_K_XL": {"title": "UD-Q6_K_XL (Unsloth GGUF)", "hint": "near-lossless", "top1": 0.9783, "kl": 0.0122, "vram_min_gib": 48.0, "extra_gb": 32.5, "trunk_view": 29_535_837_312, "pack": 819_744_331, "ple": "Q8_0",
                    "shard1": ("Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf", 30_450_999_392, "106ea147064cf7844dd3c078c294542cdf71280bb71cd9fed33a3cfebbf41f33")},
     "UD-Q8_K_XL": {"title": "UD-Q8_K_XL (Unsloth GGUF)", "hint": "the highest quality Unsloth publishes", "top1": 0.9797, "kl": 0.0120, "vram_min_gib": 60.0, "extra_gb": 44.5, "trunk_view": 38_811_802_752, "pack": 3_629_897_138, "ple": "Q8_0",
+                   "repo": "unsloth/Qwen4-35B-A3B-GGUF", "revision": "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c",      # v3.5's output table is BF16: not loaded by the engine
                    "shard1": ("Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf", 40_530_169_952, "30782cc438e6bf541166a1794252426276413fcb038ad1acd742ebc543011ee8")},
     # UD-Q4_K_M (#7902): the same revision (252c8a4e; its 85a51187 shard 1 is in GGUF_FILES_EARLIER); shard 2 is the IQ4_NL table of the Q2-Q4 quants (the same LFS oid as UD-Q4_K_XL's).  Experts: gate/up Q4_K 24, Q5_K 9, IQ4_XS 8 layers, down Q5_K 33, Q6_K 8
     # (tools/qwen4_intake.py: shape q4_lite, cuda / hip / sycl / metal ok).  trunk_view and pack are the sizes the install wrote (RTX 4070 12 GB, Control 0.1.78, 2026-12-08); extra_gb = trunk view + pack + about 2 GB for the drafter
     # runtime; vram_min_gib scales UD-Q4_K_XL's by the trunk size (not measured: the card is 12 GB); top1 / kl not run.
     "UD-Q4_K_M": {"title": "UD-Q4_K_M (Unsloth GGUF)", "hint": "a little smaller than UD-Q4_K_XL", "top1": None, "kl": None, "vram_min_gib": 21.0, "extra_gb": 26.0, "trunk_view": 23_070_448_768, "pack": 819_997_076,
                   "shard1": ("Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", 23_664_328_800, "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433")},
+    # trunk_view from the file's header; vram_min_gib scales UD-IQ4_XS's by the trunk size; top1 / kl not run
+    "UD-IQ3_S": {"title": "UD-IQ3_S (Unsloth GGUF)", "hint": "smaller than UD-IQ4_XS", "top1": None, "kl": None, "vram_min_gib": 18.0, "extra_gb": 21.0, "trunk_view": 17_878_334_592, "pack": 819_744_211,
+                 "shard1": ("Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf", 18_365_120_608, "2a4b83f05d1f335012f9dc1368c8ddfc7ab409d4a00361c6fe8931e075be80bf")},
+    "UD-Q2_K_XL": {"title": "UD-Q2_K_XL (Unsloth GGUF)", "hint": "Unsloth's smallest here", "top1": None, "kl": None, "vram_min_gib": 16.0, "extra_gb": 19.0, "trunk_view": 15_674_752_128, "pack": 819_744_211,
+                   "shard1": ("Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf", 16_161_538_144, "ba1ed0ef5fb65487e798b3cda07960e525329a6de4f99370507962f0cf124e70")},
     # ISTA-DASLab's GSQ-RCO files (lane ISTA, 0.1.76; PR #8499's R9700 numbers: engine VRAM with all 10,240 experts 13.2 / 15.2 GiB without the drafter, +0.7 GiB with it).  Row keys the six UD rows do not have:
     #   repo / revision / remote  where shard 1 is (ISTA's repo, the file in its root); shard 2, the picture reader stay Unsloth's (same bytes: the Q8_0 table, mmproj-BF16)
     #   mtp_in_file               the draft layer is blk.40 of shard 1 (tools/qwen4_mtp_rt.py --experts native), no download; mtp_bytes is its runtime on the card (576 MiB)
@@ -1684,6 +1692,11 @@ GGUF_FILES = {
     "shard2": ("Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf", 11_520_258_240, "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"),     # the PLE / n-gram table (IQ4_NL), the same bytes in every quant
     "mtp": ("mtp-Qwen4-35B-A3B-Q8_0.gguf", 2_006_805_984, "09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6"),
     "mmproj": ("mmproj-BF16.gguf", 902_822_144, "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"),
+}
+#: Shard 1 as Unsloth published it before Dynamic v3.5: build -> (revision, bytes, sha256).  An install that has it keeps it and is offered the newer file; nothing replaces it by itself.
+GGUF_SHARD1_BEFORE = {
+    "UD-Q4_K_XL": ("252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c", 24_719_106_144, "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6"),
+    "UD-IQ3_XXS": ("252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c", 17_214_963_808, "baf836c679dd4613b4a91948a70e9aa7ca7ce4f5195083f9e46b60b6c0cd9f30"),
 }
 #: earlier published Unsloth GGUF hashes (2026-12-04, HF rev 85a51187 / mirror rev 0cf55b45) whose bytes changed under the SAME file name and size when Unsloth updated blk.40 on 2026-12-07 (rev 252c8a4e).
 #: For Unsloth builds, qwen4_split_gguf.py drops blk.40.* and the drafter comes from HF_REVISION, so blk.0..39 is byte-identical and an earlier shard 1 is accepted without re-downloading 17-40 GB.
@@ -2199,12 +2212,21 @@ def gguf_files(build=None) -> dict:
 def gguf_earlier_shas(build=None, role="shard1") -> tuple[str, ...]:
     """Earlier published SHA-256 values accepted for one role of a Qwen4 GGUF build (Unsloth's 2026-12-04 shard 1 whose blk.0..39 trunk is byte-identical to 2026-12-07).  Empty for GSQ-RCO shard 1 (which upgrades blk.40 via mtp_patch) and for unchanged shared files."""
     q = _quant(build)
-    if q in GSQ_BUILDS and role == "shard1":
+    if role == "shard1" and (q in GSQ_BUILDS or q in GGUF_SHARD1_BEFORE):      # their earlier files have another size: gguf_shard1_before
         return ()
     entry = gguf_files(q).get(role)
     if not entry:
         return ()
     return tuple(GGUF_FILES_EARLIER.get(entry[0].rsplit("/", 1)[-1], ()))
+
+
+def gguf_shard1_before(build) -> tuple[str, int, str, tuple[str, ...]] | None:
+    """(name, bytes, sha256, other SHA-256 of that size) of the shard 1 an install from before Dynamic v3.5 has, or None: complete and in use as it is."""
+    before = GGUF_SHARD1_BEFORE.get(build)
+    if not before:
+        return None
+    name = GGUF_QUANTS[build]["shard1"][0]
+    return name, before[1], before[2], tuple(GGUF_FILES_EARLIER.get(name, ()))
 
 
 def mtp_sidecar_choice(cli_path=None, *, env: dict | None = None, own_mtp=None) -> tuple[Path | None, str | None]:

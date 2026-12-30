@@ -152,7 +152,13 @@ def pick(hw: dict) -> dict:
             ctx = c * 1024
     cards = usable(hw)
     vram = max((g["vram_gib"] for g in cards), default=0)
-    return {"context_length": ctx, "kv_resident": 32768 if vram >= 16 else 20480}
+    return {"context_length": ctx, "kv_resident": 32768 if vram >= 16 else 20480, **ram_keep(hw)}
+
+
+def ram_keep(hw: dict) -> dict:
+    """RAM kept free on a PC with 32 GB or less: the usual 8 GiB would send part of the experts to the disk."""
+    total = (hw.get("ram") or {}).get("total_gib") or 0
+    return {"ram_keep_gib": 4} if 0 < total < 40 else {}
 
 
 def parallel(asked: int, hw: dict, files: dict, context: int) -> int:

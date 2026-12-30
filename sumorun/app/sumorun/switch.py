@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import models, paths, settings
 
-SMALL = 100 << 20
+SMALL = models.SMALL
 
 def default_dir() -> Path:
     return paths.DATA_DIR / "models"
@@ -124,11 +124,10 @@ def on_disk(model: dict, info: dict) -> dict:
     dirs = _unique([Path(p).parent for p in (info.get("files") or {}).values() if p] + own_folders(info) + their_folders(info))
     found = {}
     for f in model["files"]:
-        for d in dirs:
-            p = d / f["name"]
-            if p.is_file() and p.stat().st_size == f["bytes"]:
-                found[f["role"]] = str(p)
-                break
+        hit = next((p for d in dirs for n in sorted(models.file_names(f), key=lambda n: n != f["name"])
+                    if (p := d / n).is_file() and p.stat().st_size == f["bytes"]), None)
+        if hit is not None:
+            found[f["role"]] = str(hit)
     # then those folders and the folders beside them, two levels down (models\\<family>\\<build>\\file): another model
     # kept in the person's folder or next to the current one is used where it is, never downloaded again. The folder
     # itself is searched too, not only its parent (a chosen folder can hold <family>\\<build>\\<shard>)
@@ -137,7 +136,7 @@ def on_disk(model: dict, info: dict) -> dict:
         if f["role"] in found:
             continue
         for root in roots:
-            hit = next((p for pat in (f["name"], f"*/{f['name']}", f"*/*/{f['name']}") for p in root.glob(pat)
+            hit = next((p for n in models.file_names(f) for pat in (n, f"*/{n}", f"*/*/{n}") for p in root.glob(pat)
                         if p.is_file() and p.stat().st_size == f["bytes"]), None)
             if hit is not None:
                 found[f["role"]] = str(hit)
@@ -172,7 +171,7 @@ def match(model: dict, by_size: dict, renamed: bool = True) -> dict:
     got = {}
     for f in model["files"]:
         same = by_size.get(f["bytes"], [])
-        hit = next((p for p in same if p.name == f["name"]), same[0] if same and renamed else None)
+        hit = next((p for p in same if p.name in models.file_names(f)), same[0] if same and renamed else None)
         if hit is not None:
             got[f["role"]] = str(hit)
     return got
@@ -186,7 +185,7 @@ def connect_folder(path: str) -> list:
     info, by_size = settings.setup_info(), scan(folder)
     found = {}
     for mid, m in models.CATALOG.items():
-        if models.offered(mid, hw=info.get("hardware")):
+        if models.offered(mid, hw=info.get("hardware"), here=True):
             got = match(m, by_size, renamed=False)
             if complete(m, got):
                 found[mid] = got
@@ -245,10 +244,10 @@ def use(model_id: str) -> dict:
 
 def _chosen(model_id: str, info: dict) -> dict:
     """The setup record's changes when this model becomes the one in use."""
-    if not models.offered(model_id, current(info), info.get("hardware")):
+    model = models.CATALOG.get(model_id)
+    files = on_disk(model, info) if model else {}
+    if not model or not models.offered(model_id, current(info), info.get("hardware"), here=complete(model, files)):
         raise ValueError(f"SumoServe has no model {model_id!r}")
-    model = models.CATALOG[model_id]
-    files = on_disk(model, info)
     source = info.get("model_source")
     if len(files) < len(model["files"]):
         source = "download"                  # what is missing comes from Hugging Face, checked file by file
@@ -291,7 +290,7 @@ def _size(p: Path) -> int:
 def next_model(info: dict, but: str | None = None) -> str | None:
     """The model SumoServe goes on with when the one in use is removed: another one that is ready on this PC, or None."""
     but = but or current(info)
-    return next((mid for mid, m in models.CATALOG.items() if mid != but and models.offered(mid, hw=info.get("hardware"))
+    return next((mid for mid, m in models.CATALOG.items() if mid != but and models.offered(mid, hw=info.get("hardware"), here=True)
                  and complete(m, on_disk(m, info)) and models.is_prepared(m, prep_dir(mid, info))), None)
 
 

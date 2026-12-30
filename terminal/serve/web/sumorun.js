@@ -494,7 +494,7 @@ const SumoServe = (() => {
     const row = (m) => {
       const inst = here.includes(m), mine = busy && dl.id === m.id;
       const btn = inst ? `<button class="st-btn st-btn--danger sr-model-btn" type="button" data-remove="${esc(m.id)}"${busy ? " disabled" : ""}>Remove</button>` : mine ? `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-cancel="1">Cancel</button>`
-        : `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-download="${esc(m.id)}"${busy ? " disabled" : ""} title="${esc((m.urls || []).join("\n"))}">Download</button>`;
+        : `<button class="st-btn st-btn--secondary sr-model-btn" type="button" data-download="${esc(m.id)}"${busy ? " disabled" : ""} title="${esc((m.urls || []).join("\n"))}">${all.some((x) => x.newer === m.id) ? "Update" : "Download"}</button>`;
       const [, build, from] = /^(.*?)(\s*\([^()]*\))?$/.exec(m.build_title || m.build);
       const info = (m.known_issues || []).length ? infoBtn(`model:${m.id}`, m.build_title || m.build) : "";
       const tied = (t) => info ? esc(t).replace(/\S+$/, (w) => `<span class="sr-tied">${w}${m.beta ? `<span class="sr-tag">Beta</span>` : ""}${info}</span>`) : esc(t);      // the i stays on the last word's line

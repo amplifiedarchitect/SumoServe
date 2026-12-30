@@ -168,7 +168,8 @@ class Setup:
         if not folder.is_dir():
             raise RuntimeError(f"The folder {folder} does not exist.")
         by_size = switch.scan(folder)
-        rows = [model, *(models.CATALOG[r["id"]] for r in self.snapshot()["models"] if r["id"] != model["id"])]
+        rows = [model, *(models.CATALOG[r["id"]] for r in self.snapshot()["models"] if r["id"] != model["id"]),
+                *(m for m in models.CATALOG.values() if m.get("newer") and m["id"] != model["id"])]
         for m in rows:
             got = switch.match(m, by_size)
             if switch.complete(m, got):

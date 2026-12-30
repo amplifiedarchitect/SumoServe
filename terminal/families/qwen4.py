@@ -29,8 +29,12 @@ NVFP4_FILES = (
 )
 
 
+# Unsloth's files from before Dynamic v3.5: a PC that has them keeps using them, beside the newer build of the same name (catalog.json).
+BEFORE = {f"{name}-{pin[0][:8]}": name for name, pin in q.GGUF_SHARD1_BEFORE.items()}
+
+
 def _base(name: str) -> str:
-    return BASE if name == NVFP4 else name
+    return BASE if name == NVFP4 else BEFORE.get(name, name)
 
 
 def _build_nvfp4() -> dict:
@@ -43,14 +47,20 @@ def _build_nvfp4() -> dict:
 def build(name: str) -> dict:
     if name == NVFP4:
         return _build_nvfp4()
-    row, files, remote = q.GGUF_QUANTS[name], q.gguf_files(name), q.gguf_remote(name)
+    kind = _base(name)
+    row, files, remote = q.GGUF_QUANTS[kind], q.gguf_files(kind), q.gguf_remote(kind)
     out = []
     for role in ROLES:
         local, size, sha = files[role][:3]
-        repo, rev = q.gguf_source(name, role)
+        repo, rev = q.gguf_source(kind, role)
+        if role == "shard1" and name in BEFORE:
+            rev, size, sha = q.GGUF_SHARD1_BEFORE[kind]
+        elif role == "shard1" and kind in q.GGUF_SHARD1_BEFORE:       # its own name: the download never replaces the file from before
+            local = local.replace("-00001-of-", "-v3.5-00001-of-")
         out.append({"role": role, "name": local, "remote": remote[role], "bytes": size, "sha256": sha, "repo": repo, "revision": rev})
-    repo, rev = q.gguf_source(name, "shard1")
-    return {"build_title": row.get("title", name), "repo": repo, "revision": rev, "files": out,
+    repo, rev = out[0]["repo"], out[0]["revision"]
+    title = row.get("title", kind)
+    return {"build_title": title.replace(")", ", earlier version)") if name in BEFORE else title, "repo": repo, "revision": rev, "files": out,
             "prepared_gb": round((row["trunk_view"] + row["pack"]) / 1e9 + 0.2, 1), "bits_per_weight": row.get("bpw"),
             "fits_card_gib": row.get("vram_min_gib")}
 
@@ -108,12 +118,20 @@ def ready(prep: dict, files: dict) -> bool:
     return two_files_ready(prep.get("trunk"), files)
 
 
+def on_the_card(quant: str, cards: list) -> bool:
+    """The card holds the build with 4 GB to spare: next to all its experts are there. On a smaller card this RAM mode locks more RAM than Windows gives."""
+    size = max((g.get("vram_gib") or 0 for g in cards), default=0)
+    return BACKEND == "cuda" and quant != NVFP4 and size + 0.1 >= (q.GGUF_QUANTS[_base(quant)].get("vram_min_gib") or 999) + 4
+
+
 def launch(c) -> dict:
     prep, cards = c.prep, c.hw.get("gpus") or [{}]
     args = q.gguf_engine_args(prep["trunk"], c.files["shard2"], pack=prep["pack"], profile=prep["profile"], vision=picture_reader(c),
                               ctx=c.ctx, kv=c.kv, vram_gb=max((g.get("vram_gib") or 0) for g in cards) or None,
                               ram_gb=(c.hw.get("ram") or {}).get("total_gib"),
                               unified=BACKEND == "metal", backend=BACKEND)
+    if on_the_card(prep["quant"], cards):
+        args.append("--resident-experts")                      # RAM holds only the experts the card does not
     # the build in its own words: the server's rules for the draft layer, pictures and memory differ per build
     config = {"arch": q.ARCH, q.BUILD_CONFIG_KEY: _base(prep["quant"])}
     if c.vals.get("drafting", "mtp") != "off":

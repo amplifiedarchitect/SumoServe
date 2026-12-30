@@ -232,8 +232,10 @@ def build_sets(setup=None) -> list[dict]:
                 # is complete, and setup takes the table the scan found (--gguf-file shard2=...). Only the first pin is what a missing table is downloaded as.
                 have = {p["name"] for p in ple_pins}
                 ple_pins += [_pin(v[0], v[1], v[2], fam, build, "shard2", False, src) for v in q4.GGUF_PLE_SHARDS.values() if v[0] not in have]
+            before = q4.gguf_shard1_before(build)          # the file from before Dynamic v3.5: complete too
+            shard1_pins = [gp("shard1")] + ([_pin(*before[:3], fam, build, "shard1", False, src, alt_shas=before[3])] if before else [])
             sets.append({"family": fam, "model": build, "title": f"Qwen4-35B-A3B {build}", "slots": [
-                {"role": "shard1", "pins": [gp("shard1")], "optional": False},
+                {"role": "shard1", "pins": shard1_pins, "optional": False},
                 {"role": "shard2", "pins": ple_pins, "optional": False},
                 # the picture reader: the pinned Unsloth file, or the kquants' own copy (the same tensors under another header: qwen4_family.KQ_MMPROJ_ALT), never downloaded
                 {"role": "mmproj", "pins": [gp("mmproj", True), _pin(*q4.KQ_MMPROJ_ALT, fam, build, "mmproj", True, f"Hugging Face {q4.KQ_REPO}")], "optional": True},

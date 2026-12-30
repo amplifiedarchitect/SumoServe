@@ -159,16 +159,14 @@ class Rule(unittest.TestCase):
         self.assertEqual(T.recommend(107.7, 64.0, unified=True, gpu_cap_gib=107.7), {"build": "Ultra", "ple": "Q8"})
         # Smaller 32 GiB cap (card budget 28 GiB, PLE on SSD): Balanced fits (22.6 GiB + work + KV <= 28 GiB), Ultra does not
         self.assertEqual(T.recommend(32.0, 64.0, unified=True, gpu_cap_gib=32.0)["build"], "Balanced")
-        # Pinned UD-Q4_K_XL revision (2026-12-07 Unsloth MTP update), byte sizes, SHA-256 hashes, and earlier 2026-12-04 fallback hashes
-        self.assertEqual(F.GGUF_REVISION, "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c")
-        self.assertEqual(F.GGUF_FILES["shard1"][1:], (24_719_106_144, "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6"))
+        # Pinned UD-Q4_K_XL revision (2026-12-29, Dynamic v3.5), byte sizes, SHA-256 hashes, and earlier 2026-12-04 fallback hashes
+        self.assertEqual(F.GGUF_REVISION, "e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda")
+        self.assertEqual(F.GGUF_FILES["shard1"][1:], (25_096_552_544, "a890a0e126b81d9718d67d35f848c6e92d63d25e34984d4d2d663cedb40fd9ce"))
         self.assertEqual(F.GGUF_FILES["shard2"][1:], (11_520_258_240, "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"))
         self.assertEqual(F.GGUF_FILES["mtp"][1:], (2_006_805_984, "09ee7bbed8eb6e8108c4d5eadbfb34f24e899a74ebae65a6675e7b0d660d7cf6"))
         self.assertEqual(F.GGUF_FILES["mmproj"][1:], (902_822_144, "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"))
         expected_unsloth = {
-            "UD-Q4_K_XL": ("df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6", "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"),
             "UD-IQ4_XS": ("9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832", "513d029c8c267ee07c9d6742dd9958629bb73d4046604524ce3a6734b813120c"),
-            "UD-IQ3_XXS": ("baf836c679dd4613b4a91948a70e9aa7ca7ce4f5195083f9e46b60b6c0cd9f30", "5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb"),
             "UD-Q5_K_XL": ("22db74d363c3e30d1c5d6aee2a73cecbf845cb4d072119bafe2b942cd26639a3", "763bd7a23d043d632ed6b98554fd29d9dfd9d2e89634c6bb805ddf1a3a4c954a"),
             "UD-Q6_K_XL": ("106ea147064cf7844dd3c078c294542cdf71280bb71cd9fed33a3cfebbf41f33", "078773c03d4bbedf5461189204de507bb064c3b6e4cfab6b5b3a24a6d53e7b8d"),
             "UD-Q8_K_XL": ("30782cc438e6bf541166a1794252426276413fcb038ad1acd742ebc543011ee8", "fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7"),
@@ -181,6 +179,22 @@ class Rule(unittest.TestCase):
         self.assertEqual(F.gguf_earlier_shas("UD-Q4_K_XL", "mtp"), ("397b01d27efe1fc0f3f53bafb33f9d4f065cb1c22d7e4b5d042823e03b571f89",))
         for b in F.GSQ_BUILDS:
             self.assertEqual(F.gguf_earlier_shas(b, "shard1"), (), b)
+
+    def test_dynamic_v35_pins_and_the_files_before(self):
+        new = {"UD-Q4_K_XL": (25_096_552_544, "a890a0e126b81d9718d67d35f848c6e92d63d25e34984d4d2d663cedb40fd9ce"),
+               "UD-IQ3_XXS": (17_301_864_544, "0a55bfdb706aef740d138c4d1c4c0ac19ca4d715eaf5c37523bb0a028edc20e4"),
+               "UD-IQ3_S": (18_365_120_608, "2a4b83f05d1f335012f9dc1368c8ddfc7ab409d4a00361c6fe8931e075be80bf"),
+               "UD-Q2_K_XL": (16_161_538_144, "ba1ed0ef5fb65487e798b3cda07960e525329a6de4f99370507962f0cf124e70")}
+        for b, pin in new.items():
+            self.assertEqual(F.GGUF_QUANTS[b]["shard1"][1:], pin, b)
+            self.assertEqual(F.gguf_source(b), (F.GGUF_REPO, F.GGUF_REVISION), b)
+            self.assertEqual(F.gguf_earlier_shas(b, "shard1"), (), b)
+        before = {"UD-Q4_K_XL": (24_719_106_144, "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6", "c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8"),
+                  "UD-IQ3_XXS": (17_214_963_808, "baf836c679dd4613b4a91948a70e9aa7ca7ce4f5195083f9e46b60b6c0cd9f30", "5dd9d1b30830d9573649aa1d2d2e5a6533e2f6c8eba27bd6e042c6a2adb50ecb")}
+        for b in F.GGUF_BUILDS:
+            got = F.gguf_shard1_before(b)
+            self.assertEqual(got and (got[1], got[2], *got[3]), before.get(b), b)
+        self.assertEqual(F.gguf_source("UD-Q8_K_XL"), (F.GGUF_REPO, "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c"))      # v3.5's does not load
 
     def test_advise_names_files_download_and_warnings(self):
         a = T.advise(24, 64, disk_free_gb=200)

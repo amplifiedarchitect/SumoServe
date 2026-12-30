@@ -16,6 +16,7 @@ from . import __version__, components, feeds, hardware, paths, settings
 HF_HOST = "https://huggingface.co"
 CATALOG_FILE = Path(__file__).resolve().parent / "catalog.json"
 DEFAULT = "qwen4-35b-a3b"
+SMALL = 100 << 20                   # a tokenizer or a template: the same name in every model
 FAMILIES: dict = {}                 # id -> module, as the server folder in use brings them
 CATALOG: dict = {}
 _SHIPPED: dict = {}
@@ -61,7 +62,7 @@ def _resolve(entry: dict, card_gib: float) -> dict:
     family = FAMILIES[entry.get("family", "qwen4")]
     return {"id": entry["id"], "title": family.INFO["title"], "quant": entry["build"], "group": entry["group"],
             "summary": entry["summary"], "license": family.INFO["license"], "fits_card_gib": card_gib, "card_gib": card_gib,
-            "tested": entry.get("tested"), "beta": bool(entry.get("beta")), "card_compute": entry.get("card_compute"), "known_issues": list(entry.get("known_issues") or []),
+            "tested": entry.get("tested"), "beta": bool(entry.get("beta")), "card_compute": entry.get("card_compute"), "newer": entry.get("newer"), "known_issues": list(entry.get("known_issues") or []),
             **family.build(entry["build"]), **_row(entry)}
 
 
@@ -71,7 +72,7 @@ def _runs(e: dict) -> bool:
 
 def _from_feed(e: dict) -> dict:
     """A feed entry as a catalog row (the feed's schema has checked every field)."""
-    return {"quant": e["build"], "beta": False, "card_compute": None,
+    return {"quant": e["build"], "beta": False, "card_compute": None, "newer": None,
             **{k: e[k] for k in ("id", "title", "group", "build_title", "summary", "license", "repo", "revision", "page", "files",
                                  "prepared_gb", "fits_card_gib", "bits_per_weight", "card_gib", "tested", "known_issues")},
             **_row(e)}
@@ -108,17 +109,30 @@ def later() -> list:
     return [e for e in _FEED if not _runs(e)]
 
 
-def offered(model_id: str, current: str | None = None, hw: dict | None = None) -> bool:
+def offered(model_id: str, current: str | None = None, hw: dict | None = None, here: bool = False) -> bool:
     """Listed to pick or download only once it ran on SumoServe (catalog "tested") or marked "beta", and only
     where this PC's card has an engine for it (hw = the setup's hardware), installed or in the components feed.
-    A build made for newer cards ("card_compute") is listed on those only. The model a PC already runs stays usable."""
+    A build made for newer cards ("card_compute") is listed on those only. The model a PC already runs stays usable.
+    A build its maker has replaced ("newer" names the new one) is listed only where its files are (here)."""
     m = CATALOG.get(model_id)
     if not m or not (m["tested"] or m.get("beta") or model_id == current):
+        return False
+    if m.get("newer") and not (here or model_id == current):
         return False
     # a Mac's chip has no "cc"
     if hw and m.get("card_compute") and model_id != current and not any((g.get("cc") or [0])[0] >= m["card_compute"] for g in hw.get("gpus") or []):
         return False
     return not hw or components.has_engine(m["family"], m["engine"], hardware.engine_for(hw))
+
+
+def replaces(model_id: str) -> str | None:
+    """The older build this one is the new version of."""
+    return next((i for i, m in CATALOG.items() if m.get("newer") == model_id), None)
+
+
+def file_names(f: dict) -> set:
+    """What a model's file is called on a PC: SumoServe's name for it, or the maker's own."""
+    return {f["name"], f["remote"].rsplit("/", 1)[-1]} if f["bytes"] >= SMALL else {f["name"]}
 
 
 def download_gb(model: dict) -> float:

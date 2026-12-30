@@ -175,9 +175,10 @@ def _models(models, setup: dict) -> list:
     current = switch.current(setup)
     out = []
     for mid, m in models.CATALOG.items():
-        if not models.offered(mid, current, setup.get("hardware")):      # not run on SumoServe, or not on this card
-            continue
         have = switch.on_disk(m, setup)
+        here = mid == current or switch.complete(m, have)
+        if not models.offered(mid, current, setup.get("hardware"), here):      # not run on SumoServe, or not on this card
+            continue
         need = sum(f["bytes"] for f in m["files"] if f["role"] not in have)
         out.append({"id": mid, "title": m["title"], "build": m["quant"], "build_title": m["build_title"],
                     "group": m["group"], "summary": m["summary"], "download_gb": models.download_gb(m),
@@ -187,7 +188,7 @@ def _models(models, setup: dict) -> list:
                     "memory_gb": m.get("memory_gb"),
                     "known_issues": m["known_issues"], "hf": models.hf_page(m), "current": mid == current,
                     "prepared": models.is_prepared(m, switch.prep_dir(mid, setup)),
-                    "on_disk": mid == current or switch.complete(m, have),
+                    "on_disk": here, "newer": m.get("newer"),
                     "need_gb": 0 if mid == current else round(need / 1e9, 1),
                     "urls": [models.url(m, f) for f in m["files"]]})
     return out

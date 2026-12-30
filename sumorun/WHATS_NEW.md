@@ -2,6 +2,14 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.13
+
+- **Two new Qwen4 builds from Unsloth (Dynamic v3.5): UD-IQ3_S and UD-Q2_K_XL.** Both need less memory than UD-IQ4_XS, which stays the default. Find them in Advanced settings > Models.
+- **UD-IQ3_XXS and UD-Q4_K_XL have a newer version.** If you use one of them, the list shows the new one with an Update button. The one you have keeps working until you change it.
+- With one of these already on your PC, another one downloads 16 to 25 GB instead of 29 to 37: they share their second file.
+- **Qwen4 needs much less RAM on a 24 GB card.** RAM now holds only the parts of the model that do not fit on the card. On an RTX 3090 Ti, UD-IQ4_XS takes about 6 GB of RAM instead of 26, at the same speed.
+- **Faster on PCs with 32 GB of RAM or less.** SumoServe now keeps 4 GB of RAM free there instead of 8, so more of the model stays in RAM. On a GTX 1070 Ti with 32 GB of RAM, UD-IQ4_XS writes 50 tokens a second instead of 35. Your own number in "RAM kept free" stays.
+
 ## 0.1.12
 
 - **Beta: SumoServe for the Mac.** For Macs with an Apple chip, 16 GB of memory or more and macOS 15 or newer. It runs Qwen4 and Qwen3.8-Flash-Next: chat, code, tools and pictures. It updates itself.

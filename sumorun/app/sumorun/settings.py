@@ -186,11 +186,18 @@ def _today(d: dict) -> dict:
     return d
 
 
+def _ram_keep(hw: dict) -> dict:
+    """The pick for this PC's RAM, for a setup made before there was one."""
+    from . import hardware
+    return hardware.ram_keep(hw) if "ram_keep_gib" in BY_KEY else {}
+
+
 def load() -> dict:
     """{"values": every setting (default filled in), "changed": the person's own, "setup": {...}}"""
     d = _read()
     own = {k: v for k, v in (d.get("values") or {}).items() if k in BY_KEY}
-    vals = {**defaults(), **(d.get("setup", {}).get("picked") or {}), **own}
+    setup = d.get("setup") or {}
+    vals = {**defaults(), **_ram_keep(setup.get("hardware") or {}), **(setup.get("picked") or {}), **own}
     return {"values": vals, "changed": own, "setup": d.get("setup") or {}}
 
 
