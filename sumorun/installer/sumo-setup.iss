@@ -514,11 +514,11 @@ end;
 
 { The model page. Its list comes from the app's (models.iss); a card SumoServe's older engine runs gets the models that
   engine has. The sizes are tenths of a GB. }
-function OldCardOnly(): Boolean; forward;
+function OldCardUsed(): Boolean; forward;
 
 procedure AddModel(Id, Title, About, FirstFile: String; Download, Prepared: Integer; OldCard: Boolean);
 begin
-  if OldCardOnly and not OldCard then
+  if OldCardUsed and not OldCard then
     exit;
   ModelBox.Items.Add(Title);
   ModelIds.Add(Id);
@@ -781,43 +781,98 @@ begin
   Result := '"' + S + '"';
 end;
 
-{ The engine for older cards (engine-cuda12, CUDA 12.9): installed when the PC's NVIDIA cards are GTX 10 series or
-  Volta (compute capability 6.0 to 7.4) and none is RTX 20 or newer. nvidia-smi comes with the driver (System32).
+{ The engine for older cards (engine-cuda12, CUDA 12.9): installed when SumoServe runs on a GTX 10 series card or a V100 here
+  (compute capability 6.0 to 7.4). Next to an RTX 20 or newer card that is so when the newer card is too small, or has less
+  than 16 GB and less than the V100 (the app's own rule: hardware.card). nvidia-smi comes with the driver (System32).
   /OldCardEngine=yes installs it on any PC (tests). The CUDA 13 engine is installed unless the cards are older only
   (NewCardEngine), so the test switch adds the old engine and never takes the new one away. }
+function CM_Get_Device_ID_List_Size(var Len: Cardinal; Filter: String; Flags: Cardinal): Cardinal;
+  external 'CM_Get_Device_ID_List_SizeW@cfgmgr32.dll stdcall';
+function CM_Get_Device_ID_List(Filter, Buffer: String; Len, Flags: Cardinal): Cardinal;
+  external 'CM_Get_Device_ID_ListW@cfgmgr32.dll stdcall';
+
 var
-  OldCardChecked, OldCardResult, OldOnly: Boolean;
+  OldCardChecked, OldCardResult, OldOnly, OldUsed: Boolean;
+
+{ The cards Windows lists: a V100 is there when the driver does not run it }
+function PciCards(): String;
+var
+  Len: Cardinal;
+begin
+  Result := '';
+  if (CM_Get_Device_ID_List_Size(Len, 'PCI', $101) = 0) and (Len > 0) then begin
+    SetLength(Result, Len);
+    if CM_Get_Device_ID_List('PCI', Result, Len, $101) <> 0 then
+      Result := '';
+  end;
+end;
+
+{ Lines: compute capability and memory in MB, one card each }
+procedure ReadCards(Lines: TArrayOfString; Pci: String);
+var
+  Line, Mark: String;
+  I, P, Cc, Mb, Id, NewMb, OldMb, VoltaMb: Integer;
+  HasNew, HasOld: Boolean;
+begin
+  HasNew := False;
+  HasOld := False;
+  NewMb := 0;
+  OldMb := 0;
+  VoltaMb := 0;
+  for I := 0 to GetArrayLength(Lines) - 1 do begin
+    Line := Lines[I];
+    P := Pos(',', Line);
+    if P = 0 then
+      P := Length(Line) + 1;
+    Mb := StrToIntDef(Trim(Copy(Line, P + 1, 20)), 0);
+    Line := Trim(Copy(Line, 1, P - 1));
+    StringChangeEx(Line, '.', '', True);
+    Cc := StrToIntDef(Line, 0);
+    if Cc >= 75 then begin
+      HasNew := True;
+      if Mb > NewMb then NewMb := Mb;
+    end else if Cc >= 60 then begin
+      HasOld := True;
+      if Mb > OldMb then OldMb := Mb;
+      if (Cc >= 70) and (Mb > VoltaMb) then VoltaMb := Mb;
+    end;
+  end;
+  if not HasOld then begin
+    Mark := 'VEN_10DE&DEV_';
+    P := Pos(Mark, Pci);
+    while P > 0 do begin
+      Pci := Copy(Pci, P + Length(Mark), Length(Pci));
+      Id := StrToIntDef('$' + Copy(Pci, 1, 4), 0);
+      if (Id >= $1B00) and (Id < $1E00) then begin
+        HasOld := True;
+        if Id >= $1D80 then VoltaMb := 16384;
+      end;
+      P := Pos(Mark, Pci);
+    end;
+    OldMb := VoltaMb;
+  end;
+  OldOnly := HasOld and not HasNew;
+  OldUsed := OldOnly or (HasOld and (((NewMb < 5836) and (OldMb >= 5836)) or ((NewMb < 15872) and (VoltaMb > NewMb + 1024))));
+end;
 
 function OldCardEngine(): Boolean;
 var
-  Tmp, Line: String;
+  Tmp: String;
   Lines: TArrayOfString;
-  I, Code, Cc: Integer;
-  HasNew, HasOld: Boolean;
+  Code: Integer;
 begin
   if not OldCardChecked then begin
     OldCardChecked := True;
-    OldOnly := False;
     Tmp := ExpandConstant('{tmp}\sumorun-cards.txt');
-    HasNew := False;
-    HasOld := False;
     // sysnative: Setup is a 32-bit program, so sys and a shell it starts see SysWOW64, where nvidia-smi is not;
     // -f writes the answer without a shell
-    if Exec(ExpandConstant('{sysnative}\nvidia-smi.exe'), '--query-gpu=compute_cap --format=csv,noheader -f ' + Quote(Tmp),
-            '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) and LoadStringsFromFile(Tmp, Lines) then
-      for I := 0 to GetArrayLength(Lines) - 1 do begin
-        Line := Trim(Lines[I]);
-        StringChangeEx(Line, '.', '', True);
-        Cc := StrToIntDef(Line, 0);
-        if Cc >= 75 then
-          HasNew := True
-        else if Cc >= 60 then
-          HasOld := True;
-      end;
-    OldOnly := HasOld and not HasNew;
-    OldCardResult := OldOnly or (CompareText(ExpandConstant('{param:OldCardEngine|no}'), 'yes') = 0);
-    Log('SumoServe: older-card engine ' + IntToStr(Ord(OldCardResult)) + ' (new card ' + IntToStr(Ord(HasNew)) +
-        ', older card ' + IntToStr(Ord(HasOld)) + ')');
+    if not (Exec(ExpandConstant('{sysnative}\nvidia-smi.exe'), '--query-gpu=compute_cap,memory.total --format=csv,noheader,nounits -f ' + Quote(Tmp),
+            '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) and LoadStringsFromFile(Tmp, Lines)) then
+      SetArrayLength(Lines, 0);
+    ReadCards(Lines, PciCards());
+    OldCardResult := OldUsed or (CompareText(ExpandConstant('{param:OldCardEngine|no}'), 'yes') = 0);
+    Log('SumoServe: older-card engine ' + IntToStr(Ord(OldCardResult)) + ' (older cards only ' + IntToStr(Ord(OldOnly)) +
+        ', older card used ' + IntToStr(Ord(OldUsed)) + ')');
   end;
   Result := OldCardResult;
 end;
@@ -826,6 +881,12 @@ function OldCardOnly(): Boolean;
 begin
   OldCardEngine();
   Result := OldOnly;
+end;
+
+function OldCardUsed(): Boolean;
+begin
+  OldCardEngine();
+  Result := OldUsed;
 end;
 
 function NewCardEngine(): Boolean;

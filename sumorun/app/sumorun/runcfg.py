@@ -16,6 +16,8 @@ def build(vals: dict | None = None, setup: dict | None = None) -> tuple[dict, li
     if setup is None and setup_flow.later():     # no model connected: the page and its settings, no engine
         return {}, _argv(vals, "none"), _env(vals)
     setup = setup or st["setup"]
+    hw, gpu = hardware.one_kind(setup.get("hardware") or {}, vals.get("gpu") or "")
+    setup, vals = {**setup, "hardware": hw}, {**vals, "gpu": gpu}
     cfg = _config(vals, setup)
     vals = {**vals, "parallel": hardware.parallel(int(vals["parallel"]), setup.get("hardware") or {}, setup["files"],
                                                   int(vals["context_length"]))}

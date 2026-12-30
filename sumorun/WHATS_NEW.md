@@ -2,6 +2,12 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.15
+
+- **Mac: Qwen3.8-Flash-Next runs.** It did not start on a Mac before. On a Mac mini M4 with 16 GB of memory, the 125B model reads its experts from the SSD and writes 6 tokens a second.
+- **Beta: Tesla V100.** Next to a smaller RTX or GTX 16 card, SumoServe now runs on the V100, with the engine made for it. It used to start on the other card. Not tried on a real V100 yet.
+- **The setup names the driver an older card needs.** NVIDIA's drivers after 580 leave out the V100 and the GTX 10 series. The setup page now says so and says which driver to install.
+
 ## 0.1.14
 
 - **Mac: a new install starts with UD-Q2_K_XL.** On a Mac mini M4 with 16 GB of memory it writes 19 tokens a second, where UD-IQ4_XS writes 15.5, and the download is 28.6 GB instead of 32.9. A Mac that is already set up keeps its model; the other one is in Advanced settings > Model.

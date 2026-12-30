@@ -48,6 +48,8 @@ Its page is at `http://127.0.0.1:8790` on the server. To open it from your own c
 
 - PC: Windows 10 or 11, 64-bit; or Ubuntu 22.04, Debian 12 or newer, 64-bit, with NVIDIA's driver 580 or newer. An NVIDIA graphics card
   from the GeForce GTX 10 series or newer, with at least 8 GB of graphics memory
+- The Tesla V100 works too (beta). NVIDIA's driver 580 is the last one for the V100 and the GTX 10 series: on Linux install 580, not a newer
+  one; on Windows the V100 needs [582.99](https://us.download.nvidia.com/tesla/582.99/582.99-data-center-tesla-desktop-win10-win11-64bit-dch-international.exe)
 - Mac: an Apple chip (M1 or newer) and macOS 15 or newer
 - at least 16 GB of memory
 - disk space for the model you select (the list in SumoServe shows each model's size)

@@ -34,6 +34,10 @@ def engine_for(hw: dict) -> str:
     return "metal"
 
 
+def one_kind(hw: dict, gpu: str = "") -> tuple[dict, str]:
+    return hw, gpu
+
+
 def problems(hw: dict) -> list[str]:
     """The reasons this Mac cannot run SumoServe (empty = it can)."""
     out = []

@@ -92,10 +92,10 @@ class Setup:
         self.set(step=0, detail="Memory and disk" if sys.platform == "darwin" else "Graphics card, memory and disk", pct=0, model=_row(model) if model else None)
         hw = hardware.survey(switch.own_folders(info)[0])
         settings.save_setup(hardware=hw)
-        self.set(hardware=hw, models=[_row(m) for i, m in models.CATALOG.items() if models.offered(i, wanted, hw)])
+        self.set(hardware=hardware.one_kind(hw)[0], models=[_row(m) for i, m in models.CATALOG.items() if models.offered(i, wanted, hw)])
         bad = hardware.problems(hw)
         if bad:
-            raise RuntimeError(hardware.refusal(bad))
+            raise RuntimeError(hw.get("driver_help") or hardware.refusal(bad))
         if model is None:
             raise RuntimeError(f"This SumoServe does not run {wanted}. A SumoServe update brings it.")
         prep_dir = switch.prep_dir(model["id"], info)

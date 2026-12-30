@@ -2,6 +2,8 @@
 """Qwen3.8-Flash-Next. Pins: the engine's own (data/gguf_fingerprints.json, sumoserve_control/pictures.py)."""
 from pathlib import Path
 
+from sumoserve_control import mac_fit
+
 from .common import BACKEND, engine_flags, picture_reader, pinned, tokenizer_there, two_files_ready
 
 ID = "qwen3.8-flash-next"
@@ -49,9 +51,17 @@ def ready(prep: dict, files: dict) -> bool:
     return two_files_ready(prep.get("pack"), files)
 
 
+def spec_args(c) -> list:
+    if BACKEND == "cuda":
+        return ["--spec", "4", "--spec-min-p", "0.5"]
+    # the engine's own start on a Mac (mac_fit.engine_args): it does not serve without --prefill
+    streams = mac_fit.streams(c.prep.get("quant") or "Q2_0", (c.hw.get("ram") or {}).get("total_gib") or 0)
+    return ["--spec", "2", "--expert-cache", "64", "--mmap-experts", "--prefill", "auto", *(["--suffix-draft", "0"] if streams else [])]
+
+
 def launch(c) -> dict:
     args = ["--pack", c.prep["pack"], "--native", c.files["shard1"], "--ple-gguf", c.files["shard2"],
             "--expert-profile", str(c.server / "data" / "expert-profile.bin"),
-            *(["--spec", "4", "--spec-min-p", "0.5"] if BACKEND == "cuda" else ["--spec", "2"]), "--max-context", str(c.ctx)]
+            *spec_args(c), "--max-context", str(c.ctx)]
     return {"args": engine_flags(args, c), "tokenizer": str(Path(c.prep["pack"]) / "tokenizer"), "model_name": "qwen3.8-flash-next",
             "config": {}, "vision_model": c.files["shard1"] if picture_reader(c) else None}
