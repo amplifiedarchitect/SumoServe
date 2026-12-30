@@ -13,6 +13,7 @@ Contents/MacOS; macOS and Linux: runtime/bin/, no .exe, and one engine folder):
 Data folder (DATA_DIR), the user's: settings.json, run\\ (the generated run config), logs\\, and by default models\\
 and prepared\\ (the installer can put those elsewhere). SUMORUN_APP_DIR / SUMORUN_DATA_DIR override both (tests).
 """
+import json
 import os
 import sys
 import tempfile
@@ -74,6 +75,14 @@ ENGINE12_EXE = ENGINE12_DIR / f"sumoserve-engine{EXE}"
 VISION_EXE = ENGINE_DIR / f"sumoserve-vision{EXE}"
 ICON_ICO = ASSETS / "sumo-run.ico"
 TRAY_PNG = ASSETS / "sumo-run-tray.png"
+
+
+def stopping() -> bool:
+    """The SumoServe that runs is on its way out, by its own word."""
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8")).get("phase") in ("stopping", "stopped")
+    except (OSError, ValueError):
+        return False
 
 
 def server_python() -> Path:

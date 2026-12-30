@@ -62,6 +62,7 @@ def info_plist() -> bytes:
         "CFBundleShortVersionString": __version__, "CFBundleVersion": __version__, "LSMinimumSystemVersion": MIN_MACOS,
         "LSUIElement": True,                          # the menu bar icon only: no Dock icon, no window
         "LSApplicationCategoryType": "public.app-category.developer-tools", "NSHighResolutionCapable": True,
+        "NSAppleEventsUsageDescription": "SumoServe brings the tab its page is open in to the front, so it opens no second one.",
         "NSHumanReadableCopyright": "Copyright Efficiency Solutions LLC"})
 
 

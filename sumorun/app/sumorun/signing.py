@@ -1,9 +1,10 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
-"""Ed25519 signature checks with the OpenSSL library Python itself ships (libcrypto)."""
+"""Ed25519 signature checks: with OpenSSL (libcrypto), and on the Mac with the cryptography package, which holds an OpenSSL of its own."""
 import base64
 import ctypes
 import ctypes.util
 import os
+import sys
 from pathlib import Path
 
 # SumoServe's update key and its spare (public halves, base64)
@@ -32,7 +33,20 @@ def _crypto():
     return _lib
 
 
+def _verify_mac(key: bytes, data: bytes, sig: bytes) -> bool:
+    """macOS ends a program that loads the system's libcrypto."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        Ed25519PublicKey.from_public_bytes(key).verify(sig, data)
+        return True
+    except InvalidSignature:
+        return False
+
+
 def _verify_one(key: bytes, data: bytes, sig: bytes) -> bool:
+    if sys.platform == "darwin":
+        return _verify_mac(key, data, sig)
     lib = _crypto()
     pkey = lib.EVP_PKEY_new_raw_public_key(_ED25519, None, key, len(key))
     if not pkey:

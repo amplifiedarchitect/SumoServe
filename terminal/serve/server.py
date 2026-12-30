@@ -8532,7 +8532,7 @@ def make_handler(svc: Service):
                                  "family": svc.family,
                                  "images": svc.has_vision(), "api_key": bool(svc.api_key),
                                  "image_generation": svc.images is not None,
-                                 "loaded": svc.loaded(), "service": "sumo-run"})
+                                 "loaded": svc.loaded(), "service": "sumo-run", **({"mac": True} if sys.platform == "darwin" else {})})
             elif path.startswith("/v1/images/files/"):
                 # response_format url: the name (32 random hex digits) is the access, as an OpenAI image URL is
                 f = svc.images.file(path[len("/v1/images/files/"):]) if svc.images is not None else None

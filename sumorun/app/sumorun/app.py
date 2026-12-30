@@ -1,7 +1,7 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """Opening SumoServe (Start menu, desktop icon): the server not running = start it in the background (no window)
-and open the page; already running = show the page. One instance only, and on Windows one page: a second start asks the
-first one to show it (Host.show_page) and opens nothing itself.
+and open the page; already running = show the page. One instance only, and on Windows and macOS one page: a second start
+asks the first one to show it (Host.show_page) and opens nothing itself.
 
     SumoServe.exe               start or open
     SumoServe.exe --background  start without opening the page (Start with Windows)

@@ -15,6 +15,7 @@ _folder_window = threading.Lock()
 
 class Instance:
     """run/app.lock is locked while SumoServe runs and names its process; SIGTERM asks it to stop."""
+    ASKS = (signal.SIGTERM,)
 
     def __init__(self):
         self.file = None
@@ -34,19 +35,20 @@ class Instance:
         if not self._lock():
             return False
         self.file.truncate(0)
-        self.file.write(str(os.getpid()))
-        self.file.flush()
         # the main thread belongs to the tray and may not run Python for a long time: the signal comes through a pipe
         self.signals, wake = os.pipe()
         os.set_blocking(wake, False)
-        signal.signal(signal.SIGTERM, lambda *_: None)
+        for asked in self.ASKS:
+            signal.signal(asked, lambda *_: None)
         signal.set_wakeup_fd(wake)
         # a script's background start ignores SIGINT, and so would the server, whose own clean stop is one
         signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.file.write(str(os.getpid()))
+        self.file.flush()                                        # named last: from here on it can be asked
         return True
 
     def ask_page(self, quiet: bool = False) -> bool:
-        """Windows' only: here a second start opens the page itself."""
+        """Not on Linux: there a second start opens the page itself."""
         return False
 
     def wait_page(self) -> bool:

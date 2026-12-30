@@ -1,15 +1,29 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
-"""The menu bar icon: pystray's, changed on the main thread (AppKit takes changes nowhere else) and sharp on every display."""
+"""The menu bar icon: pystray's, changed on the main thread (AppKit takes changes nowhere else) and sharp on every display.
+A click on SumoServe while it runs starts no second one: macOS tells this one, and it shows its page."""
 import io
 
 import AppKit
 import pystray
 from PyObjCTools.AppHelper import callAfter
 
+from .mac import PAGE
+
 MARGIN = 2                       # points above and below the picture
 
 
+class _Clicks(AppKit.NSObject):
+    def applicationShouldHandleReopen_hasVisibleWindows_(self, app, visible):
+        PAGE.set()
+        return False
+
+
 class Icon(pystray.Icon):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._clicks = _Clicks.alloc().init()                  # the app keeps no hold on it
+        self._app.setDelegate_(self._clicks)
+
     def _show(self):
         callAfter(super()._show)
 

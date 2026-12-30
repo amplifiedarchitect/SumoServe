@@ -234,7 +234,7 @@ def space_problem(model: dict, info: dict, have: dict) -> str | None:
     for at, size in drives.values():
         free = shutil.disk_usage(at).free
         if free < size + (2 << 30):
-            return (f"Not enough space on {at.anchor or at}: {model['title']} {model['build_title']} needs {size / 1e9:.0f} GB, "
+            return (f"Not enough space on {at.drive or 'the disk'}: {model['title']} {model['build_title']} needs {size / 1e9:.0f} GB, "
                     f"{free / 1e9:.0f} GB is free. Choose a folder on another drive, or a smaller model.")
     return None
 

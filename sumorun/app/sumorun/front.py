@@ -1,5 +1,5 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
-"""The page's way in on Windows: an address of its own (127.0.0.1, any free port) that answers from the first moment. While
+"""The page's way in on Windows and macOS: an address of its own (127.0.0.1, any free port) that answers from the first moment. While
 the server starts it says so; as soon as the page's own address answers, it leads there, in the same tab. It also knows
 whether the page that was opened has arrived, so that more clicks open no second one.
 

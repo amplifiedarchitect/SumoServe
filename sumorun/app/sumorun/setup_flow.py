@@ -8,6 +8,7 @@ How a model is prepared is its family's (families/<family>.py in the server fold
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -88,7 +89,7 @@ class Setup:
         models.refresh()                         # the server may have read a newer list since this process started
         wanted = info.get("model") or models.DEFAULT
         model = models.CATALOG.get(wanted)
-        self.set(step=0, detail="Graphics card, memory and disk", pct=0, model=_row(model) if model else None)
+        self.set(step=0, detail="Memory and disk" if sys.platform == "darwin" else "Graphics card, memory and disk", pct=0, model=_row(model) if model else None)
         hw = hardware.survey(switch.own_folders(info)[0])
         settings.save_setup(hardware=hw)
         self.set(hardware=hw, models=[_row(m) for i, m in models.CATALOG.items() if models.offered(i, wanted, hw)])

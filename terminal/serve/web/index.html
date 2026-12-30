@@ -162,7 +162,7 @@
             <li style="--k:var(--sr-c1)"><span>Answer</span><b id="sr-l-a">&ndash;</b></li>
             <li style="--k:var(--st-line)"><span>Free</span><b id="sr-l-f">&ndash;</b></li>
           </ul>
-          <div class="sr-meter"><div class="sr-meter__row"><span>Experts on the graphics card</span><span id="sr-m-exp">&ndash;</span></div>
+          <div class="sr-meter"><div class="sr-meter__row"><span data-mac="Experts in memory">Experts on the graphics card</span><span id="sr-m-exp">&ndash;</span></div>
             <div class="st-progress"><div class="st-progress__bar" id="sr-m-exp-bar" style="width:0%"></div></div></div>
           <div class="sr-meter"><div class="sr-meter__row"><span>System RAM</span><span id="sr-m-ram">&ndash;</span></div>
             <div class="st-progress"><div class="st-progress__bar" id="sr-m-ram-bar" style="width:0%"></div></div></div>
@@ -197,7 +197,7 @@
           <div class="sr-card__head"><span class="card-title">Since start</span><span class="sr-k" id="sr-since"></span></div>
           <dl class="sr-kv" id="sr-totals"></dl>
           <p class="sr-draft-off" id="sr-draft-off" role="status" hidden></p>
-          <div class="sr-card__head" style="margin-top:6px"><span class="card-title">This PC</span></div>
+          <div class="sr-card__head" style="margin-top:6px"><span class="card-title" data-mac="This Mac">This PC</span></div>
           <dl class="sr-kv" id="sr-pc"></dl>
         </div>
       </div>
@@ -236,6 +236,10 @@
         <div class="sr-meter"><div class="sr-meter__row"><span id="sb-step">&nbsp;</span><span id="sb-step-n"></span></div>
           <div class="st-progress"><div class="st-progress__bar" id="sb-bar" style="width:0%"></div></div></div>
       </div>
+      <div class="st-card sr-card" id="sb-failed" role="alert" hidden>
+        <div class="sr-card__head"><span class="card-title">Benchmark failed</span></div>
+        <p class="sr-note" id="sb-failed-why"></p>
+      </div>
       <div class="sb-result" id="sb-result" hidden>
         <div class="sr-card__head"><span class="card-title" id="sb-result-title">Result</span><span class="sr-k" id="sb-result-when"></span></div>
         <div class="sr-kpis" id="sb-tiles"></div>
@@ -267,7 +271,7 @@
         <dl class="facts" id="facts-engine"></dl>
       </div>
       <div class="st-card">
-        <span class="card-title">This PC</span>
+        <span class="card-title" data-mac="This Mac">This PC</span>
         <dl class="facts" id="facts-hw"></dl>
       </div>
       <div class="st-card">

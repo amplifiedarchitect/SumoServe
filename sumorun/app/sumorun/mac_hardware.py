@@ -53,9 +53,10 @@ def chats(hw: dict, model_gb: float, context: int) -> int:
 
 
 def pick(hw: dict) -> dict:
-    """The longest context, up to 256K, that fits beside the recommended model."""
-    fits = [c for c in (64, 128, 256) if chats(hw, MODEL_GB, c * 1024)]
-    return {"context_length": max(fits, default=32) * 1024}
+    """The longest context, up to 256K, that fits beside the recommended model. A Mac that reads the model from the SSD gets 64K: an
+    agent's instructions and one long file fill 32K, and 64K writes 10% slower there (M4, 16 GB: 16.5 and 15.0 tokens a second)."""
+    fits = [c for c in (128, 256) if chats(hw, MODEL_GB, c * 1024)]
+    return {"context_length": max(fits, default=64) * 1024}
 
 
 def parallel(asked: int, hw: dict, files: dict, context: int) -> int:

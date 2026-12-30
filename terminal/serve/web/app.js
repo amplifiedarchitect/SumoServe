@@ -173,7 +173,8 @@ function syncThinkingUI() {
 function renderEmptyChat() {
   $("attach-btn").title = health.images ? tr("composer.attachPictures", "Attach a text file or a picture (or drop it here)")
                                         : tr("composer.attach", "Attach a text file (or drop it here). Pictures are not available with this model.");
-  $("chat-empty-sub").textContent = !health.model ? "" : tr("chat.emptyModel", "{model} runs on this PC. Nothing leaves it.", {model: health.model});
+  $("chat-empty-sub").textContent = !health.model ? "" : tr("chat.emptyModel", "{model} runs on this PC. Nothing leaves it.", {model: health.model}).replace("PC", health.mac ? "Mac" : "PC");
+  if (health.mac) document.querySelectorAll("[data-mac]").forEach(e => { e.textContent = e.dataset.mac; });
 }
 async function loadHealth() {
   try {

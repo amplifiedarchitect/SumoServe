@@ -1,7 +1,7 @@
 # SumoServe
 
-SumoServe runs the AI model behind Sumo's assistant on your own PC, on your NVIDIA graphics card. Your chats are
-answered on your PC. SumoServe has no account and no tracking, and it sends nothing about you anywhere.
+SumoServe runs the AI model behind Sumo's assistant on your own computer: a PC with an NVIDIA graphics card, or a Mac with an Apple chip
+(beta). Your chats are answered on your computer. SumoServe has no account and no tracking, and it sends nothing about you anywhere.
 
 Made by [Amplified Architect](https://amplifiedarchitect.com/sumo/serve).
 
@@ -12,6 +12,15 @@ Made by [Amplified Architect](https://amplifiedarchitect.com/sumo/serve).
 1. Download **`SumoServe-Setup-<version>.exe`** from [Releases](../../releases/latest). It's the only file you need.
 2. Run it. The setup downloads the engine for your graphics card (about 0.5 GB) automatically.
 3. Select a model. SumoServe downloads it from Hugging Face and prepares it. This is required once per model.
+
+### Mac (beta)
+
+1. Download **`SumoServe-<version>-arm64.dmg`** from [Releases](../../releases/latest). It's signed, and checked by Apple.
+2. Open it, and drag SumoServe to Applications. Start it from there. Its icon is in the menu bar.
+3. Select a model. SumoServe downloads it from Hugging Face and prepares it. This is required once per model.
+
+SumoServe updates itself. To remove it, quit it from the menu bar and move it to the Trash. Models and settings are in
+`~/Library/Application Support/SumoServe`.
 
 ### Linux (Ubuntu, Debian)
 
@@ -37,9 +46,10 @@ Its page is at `http://127.0.0.1:8790` on the server. To open it from your own c
 
 ### System requirements
 
-- Windows 10 or 11, 64-bit; or Ubuntu 22.04, Debian 12 or newer, 64-bit, with NVIDIA's driver 580 or newer
-- an NVIDIA graphics card from the GeForce GTX 10 series or newer, with at least 8 GB of graphics memory
-- at least 16 GB of PC memory
+- PC: Windows 10 or 11, 64-bit; or Ubuntu 22.04, Debian 12 or newer, 64-bit, with NVIDIA's driver 580 or newer. An NVIDIA graphics card
+  from the GeForce GTX 10 series or newer, with at least 8 GB of graphics memory
+- Mac: an Apple chip (M1 or newer) and macOS 15 or newer
+- at least 16 GB of memory
 - disk space for the model you select (the list in SumoServe shows each model's size)
 
 ## Models
@@ -54,6 +64,7 @@ on [the SumoServe page](https://amplifiedarchitect.com/sumo/serve) and in
 | File | Source | Verification |
 |---|---|---|
 | The setup, about 26 MB | this repository's [Releases](../../releases/latest) | you can compare its SHA-256 with the release notes |
+| The Mac app, about 53 MB, with its engine in it | this repository's [Releases](../../releases/latest) | Apple's check of our signature; its SHA-256 is in the release notes |
 | The Linux package, 1.3 GB, with both engines in it | apt, or this repository's [Releases](../../releases/latest) | apt checks its signature; its SHA-256 is in the release notes |
 | One engine archive for your card, 0.5 to 0.6 GB | [SumoComponents](https://github.com/amplifiedarchitect/SumoComponents/releases), through `amplifiedarchitect.com/sumo/serve/download/` | its SHA-256, written into the setup: a file that doesn't match is refused |
 | The model's files | the model's page on Hugging Face | the SHA-256 of every file |

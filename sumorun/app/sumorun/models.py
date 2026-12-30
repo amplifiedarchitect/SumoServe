@@ -115,7 +115,8 @@ def offered(model_id: str, current: str | None = None, hw: dict | None = None) -
     m = CATALOG.get(model_id)
     if not m or not (m["tested"] or m.get("beta") or model_id == current):
         return False
-    if hw and m.get("card_compute") and model_id != current and not any(g["cc"][0] >= m["card_compute"] for g in hardware.usable(hw)):
+    # a Mac's chip has no "cc"
+    if hw and m.get("card_compute") and model_id != current and not any((g.get("cc") or [0])[0] >= m["card_compute"] for g in hw.get("gpus") or []):
         return False
     return not hw or components.has_engine(m["family"], m["engine"], hardware.engine_for(hw))
 

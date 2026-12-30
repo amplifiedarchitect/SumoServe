@@ -117,11 +117,11 @@ async function tick() {
   $("err").hidden = !(said || s.error);
   $("err").textContent = said || s.error || "";
   if (s.hardware) {
-    const g = (s.hardware.gpus || [])[0];
+    const g = (s.hardware.gpus || [])[0], onMac = /^Apple/.test(g?.name || "");      // a Mac counts disks in units of 1000
     $("hw").textContent = [g ? `${g.name}, ${g.vram_gib} GB` : "no NVIDIA card found", `${s.hardware.ram.total_gib} GB RAM`,
-      s.hardware.disk_free_gib != null ? `${s.hardware.disk_free_gib} GB free on the disk` : ""].filter(Boolean).join(" · ");
+      s.hardware.disk_free_gib != null ? `${onMac ? Math.round(s.hardware.disk_free_gib * 1.0737) : s.hardware.disk_free_gib} GB free on the disk` : ""].filter(Boolean).join(" · ");
   }
-  const refused = !!s.error && s.error.startsWith("Your PC");
+  const refused = !!s.error && /^Your (PC|Mac) does not meet/.test(s.error);
   const needAsk = s.needs === "model" || (!!s.error && s.step <= 2 && !refused);
   $("ask").hidden = $("go").hidden = !needAsk;
   $("foot").hidden = !(needAsk || s.error || (s.step <= 2 && !s.done));      // Skip also ends a download
@@ -133,6 +133,7 @@ async function tick() {
     showModel();
     $("dl-dir").value = s.choice.model_dir || "";
     $("folder").value = s.choice.folder || "";
+    if ($("dl-dir").value.startsWith("/")) $("folder").placeholder = "~/Models";      // a Mac, Linux
     if (s.choice.source === "folder") document.querySelector('input[value="folder"]').checked = true;
   }
   if (s.done) {                                 // the server starts on this port: wait for it, then load the page

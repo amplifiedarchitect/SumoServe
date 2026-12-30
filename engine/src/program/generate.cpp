@@ -11007,7 +11007,11 @@ int main(int argc, char** argv) {
         const size_t keep_free = ((size_t) o.vram_reserve_mib << 20) + (size_t) pipe_first +
                                  (auto_cache && post_cache_extra_b > 0 ? (size_t) post_cache_extra_b : 0);
         size_t free_room = free_b > keep_free ? free_b - keep_free : 0;
+#if defined(SUMOSERVE_GPU_METAL)
+        const uint64_t cap = std::min<uint64_t>(budget, (uint64_t) free_room);   // an auto cache stays at kMetalAutoCacheSlots
+#else
         const uint64_t cap = auto_cache ? (uint64_t) free_room : std::min<uint64_t>(budget, (uint64_t) free_room);
+#endif
         for (const auto& pr : profile) {
 #if defined(SUMOSERVE_HAVE_Q4S)
             const int64_t sb = lay.sk ? (int64_t) lay.blob_bytes(pr.first, pr.second) : (int64_t) nib::slot_bytes(pr.first);

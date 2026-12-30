@@ -55,7 +55,7 @@ class Host:
         self.crashes = []
         self.tray_hwnd = 0
         self.opened = []                       # pages opened (tests read this from state.json)
-        self.front = None                      # front.py, on Windows
+        self.front = None                      # front.py, not on Linux
         self._lock = threading.Lock()
         self._page = threading.Lock()
 
@@ -85,7 +85,7 @@ class Host:
         return self.setup_server is not None or (self.phase in ("loading", "ready") and p is not None and p.poll() is None)
 
     def open_front(self) -> None:
-        if system.NAME != "Windows":
+        if system.NAME == "Linux":
             return
         try:
             self.front = front.start(self)

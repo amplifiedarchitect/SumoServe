@@ -155,12 +155,20 @@ const SumoBench = (() => {
     busy = {abort: new AbortController()};
     own = new Set();
     paintBusy(true);
+    $("sb-failed").hidden = true;
     const out = [];
     let steps = [];
+    const began = Date.now();
+    const clock = () => { const s = Math.floor((Date.now() - began) / 1000); $("sb-step-n").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    let ticking = 0;
+    const loading = (on) => { clearInterval(ticking); $("sb-bar").parentElement.toggleAttribute("data-indeterminate", on); };
     try {
-      $("sb-step").textContent = "Loading the model";
-      $("sb-step-n").textContent = "";
+      $("sb-step").textContent = "Loading the model. This can take a few minutes.";
+      loading(true);
+      clock();
+      ticking = setInterval(clock, 1000);
       const cal = await calibrate(busy.abort.signal);
+      loading(false);
       steps = plan(snap, cal);
       const todo = steps.filter((s) => s.run);
       for (let i = 0; i < todo.length; i++) {
@@ -173,8 +181,11 @@ const SumoBench = (() => {
     } catch (e) {
       const stopped = e.name === "AbortError";
       busy = null;
+      loading(false);
       paintBusy(false);
-      toast(stopped ? "info" : "error", stopped ? "Benchmark stopped" : "Benchmark failed", stopped ? "Nothing was saved." : e.message, 6000);
+      if (stopped) toast("info", "Benchmark stopped", "Nothing was saved.", 6000);
+      $("sb-failed").hidden = stopped;                       // it stays until the next run: a person may look much later
+      $("sb-failed-why").textContent = stopped ? "" : e.message;
       return;
     }
     for (const s of steps.filter((x) => x.skip)) out.push({key: s.key, label: s.label, skipped: s.skip});

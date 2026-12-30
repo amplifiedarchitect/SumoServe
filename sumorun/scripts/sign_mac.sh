@@ -17,7 +17,7 @@ sign() {
 }
 
 app() {   # every program and library first, then the app around them
-  # on Intel, Python's callbacks for the system's libraries are made in memory
+  # on Intel, Python's callbacks for the system's libraries are made in memory; the browser is asked to show the page's tab
   local python=(--entitlements sumorun/scripts/python.entitlements)
   find "$app/Contents/Resources" -type f \( -perm +111 -o -name "*.so" -o -name "*.dylib" \) -print0 |
     xargs -0 file --no-pad --mime-type | sed -n 's/: application\/x-mach-binary$//p' |

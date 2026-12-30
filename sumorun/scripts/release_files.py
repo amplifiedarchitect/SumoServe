@@ -52,7 +52,7 @@ ARCHIVE_FOR = {"cuda13": "NVIDIA cards from the RTX 20 and GTX 16 series on (CUD
 INSTALL = {
     "windows": "**Windows:** run `{}`. It installs SumoServe and downloads the one engine archive your graphics card needs; it checks "
                "that archive's SHA-256 (written into the setup) and stops if it does not match.",
-    "mac": "**Mac with Apple silicon (macOS 15 or newer):** open `{}` and drag SumoServe to Applications. It is signed by Efficiency "
+    "mac": "**Mac with an Apple chip, beta (macOS 15 or newer, 16 GB of memory or more):** open `{}` and drag SumoServe to Applications. It is signed by Efficiency "
            "Solutions LLC and checked by Apple.",
     "linux": """**Linux (Ubuntu 22.04, Debian 12, or newer):**
 

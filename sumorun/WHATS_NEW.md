@@ -2,6 +2,11 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.12
+
+- **Beta: SumoServe for the Mac.** For Macs with an Apple chip, 16 GB of memory or more and macOS 15 or newer. It runs Qwen4 and Qwen3.8-Flash-Next: chat, code, tools and pictures. It updates itself.
+- **The Benchmark tab says that the model is loading**, and keeps the reason on the page when a run fails.
+
 ## 0.1.11
 
 - **Fixed: one click, one tab.** Clicking the SumoServe icon several times while it started opened a tab for each click. Now one page opens, however often you click, and a click while it is open brings that tab to the front.

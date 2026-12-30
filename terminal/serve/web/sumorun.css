@@ -209,7 +209,7 @@
 .sr-steps li[data-s="fail"]::before{border-color:var(--sr-bad);background:var(--sr-bad)}
 @keyframes sr-spin{to{transform:rotate(360deg)}}
 .sr-overlay .st-progress{height:6px}
-.sr-overlay .st-progress[data-indeterminate] .st-progress__bar{width:35%!important;animation:sr-slide 1.3s ease-in-out infinite}
+:is(.sr-overlay,#sb-progress) .st-progress[data-indeterminate] .st-progress__bar{width:35%!important;animation:sr-slide 1.3s ease-in-out infinite}
 @keyframes sr-slide{0%{margin-left:-35%}100%{margin-left:100%}}
 .sr-overlay p{margin:var(--st-s-3) 0 0}
 /* the ⓘ drawn the same way inside a sentence (a font may lack the ⓘ glyph) */

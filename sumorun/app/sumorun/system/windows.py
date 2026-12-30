@@ -2,7 +2,6 @@
 """Windows' side of system."""
 import ctypes
 import hashlib
-import json
 import os
 import subprocess
 import time
@@ -50,7 +49,7 @@ class Instance:
             if not mutex:
                 return False
             self.k32.CloseHandle(mutex)
-            event = None if _stopping() else self.k32.OpenEventW(0x0002, False, self.page_name)      # EVENT_MODIFY_STATE
+            event = None if paths.stopping() else self.k32.OpenEventW(0x0002, False, self.page_name)      # EVENT_MODIFY_STATE
             if event:
                 if not quiet:
                     ctypes.windll.user32.AllowSetForegroundWindow(-1)      # the click was ours: that one may come to the front
@@ -83,13 +82,6 @@ class Instance:
                 return True
             self.k32.CloseHandle(mutex)
             time.sleep(0.5)
-        return False
-
-
-def _stopping() -> bool:
-    try:
-        return json.loads(paths.STATE.read_text(encoding="utf-8")).get("phase") in ("stopping", "stopped")
-    except (OSError, ValueError):
         return False
 
 
