@@ -33,6 +33,7 @@ rem carries Flash-Next, Qwen3.6, Ornith-1.5 and Hy4-Flash GGUF; sumoserve-inklin
 set "FAMILIES="
 set "FAMTARGETS="
 set "FAMFLAGS=-DSUMOSERVE_BUILD_HY4_FLASH=ON -DSUMOSERVE_BUILD_HY4=ON -DSUMOSERVE_BUILD_LING32=ON -DLING32_CUDA=ON -DLING32_VENDORED_ZSTD=ON"
+if /i "%2"=="intel" goto :intel
 if /i "%2"=="fn12" (
   set "ENG=engine-fn-cuda12"
   set "CUDA=D:\sumo-serve-tools\cuda12"
@@ -125,7 +126,35 @@ if /i "%1"=="parity" (
   if "!FAIL!"=="1" exit /b 1
   exit /b 0
 )
-echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc^|gl^|gl12]
+echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc^|gl^|gl12^|intel]
+exit /b 2
+
+:intel
+rem Qwen4 on Intel Arc B-series cards: engine-intel\sycl, Intel's compiler and ocloc in D:\sumo-serve-tools\oneapi (conda packages
+rem dpcpp_win-64 and ocloc 2026.2 from Intel, level-zero-devel from conda-forge; nothing installed in Windows). The cards' own code is made
+rem here, at the link: 10 minutes and up to 12 GB of RAM.
+set "ENG=engine-intel"
+set "ONE=D:\sumo-serve-tools\oneapi"
+call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44 >nul || exit /b 9
+set "PATH=%ONE%\Library\bin;%ONE%\Library\bin\compiler;%ONE%\bin;%ONE%;%PATH%"
+set "INCLUDE=%ONE%\Library\include;%INCLUDE%"
+set "LIB=%ONE%\Library\lib;%LIB%"
+set "CMPLR_ROOT=%ONE%\Library"
+if /i "%1"=="configure" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine-intel/sycl"
+  cmake -S "%ROOT%\engine-intel\sycl" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx ^
+    -DSUMOSERVE_SYCL_PARITY=OFF -DSUMOSERVE_SYCL_AOT=bmg-g31,bmg-g21 %GEOMETRY% -DSUMOSERVE_WINDOW_MAX_T=128
+  exit /b !ERRORLEVEL!
+)
+if /i "%1"=="build" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine-intel/sycl"
+  if not exist "%OUT%\%ENG%\CMakeCache.txt" (call "%~f0" configure intel || exit /b 1)
+  cmake --build "%OUT%\%ENG%" --target sumoserve -j %SUMORUN_JOBS%
+  if errorlevel 1 exit /b 1
+  call :stamp "%OUT%\%ENG%"
+  exit /b 0
+)
+echo usage: engine_build.bat configure^|build intel
 exit /b 2
 
 :nc

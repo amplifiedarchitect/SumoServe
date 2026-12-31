@@ -3,11 +3,12 @@ Version: @VERSION@
 Architecture: amd64
 Maintainer: Amplified Architect
 Installed-Size: @SIZE@
-Depends: libc6 (>= 2.35)
+Depends: libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1
 Section: utils
 Priority: optional
 Homepage: https://amplifiedarchitect.com/sumo/serve/
-Description: Your own private AI, on your NVIDIA graphics card
+Description: Your own private AI, on your own graphics card
  SumoServe runs the AI behind Sumo's assistant on your own PC. Private, no
  subscription, works offline. Its page and its API are at http://127.0.0.1:8790.
- It needs a GeForce GTX 10 card or newer with 8 GB, and NVIDIA's driver.
+ It needs a GeForce GTX 10 card or newer with 8 GB and NVIDIA's driver, or an
+ Intel Arc B-series card (beta) and Intel's compute driver.

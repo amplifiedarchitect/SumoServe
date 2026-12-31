@@ -18,6 +18,8 @@ Layout (sumorun/app/sumorun/paths.py reads the same):
     engine-cuda12/               the engine for older cards (GTX 10 series, Volta: build/engine-cuda12, CUDA 12.9) as
                                  sumoserve-engine.exe and its CUDA 12 libraries; the app runs it when no card is RTX 20
                                  or newer (hardware.engine_for)
+    engine-intel/                the engine for Intel Arc B-series cards (build/engine-intel) as sumoserve-engine.exe, and
+                                 Intel's runtime libraries
     assets/                      icon, tray picture, page marks
     licenses/                    our license, the engine's MIT license and its parts' notices, NVIDIA's, Python's, each
                                  Python package's
@@ -60,10 +62,23 @@ def _cuda12_bin() -> Path:
     sys.exit("stage: CUDA 12 bin folder not found (set SUMORUN_CUDA12_BIN)")
 
 
+def _oneapi() -> Path:
+    for p in (os.environ.get("SUMORUN_ONEAPI"), REPO.parent / "sumo-serve-tools/oneapi", r"D:\sumo-serve-tools\oneapi"):
+        if p and Path(p).is_dir():
+            return Path(p)
+    sys.exit("stage: Intel's compiler folder not found (set SUMORUN_ONEAPI)")
+
+
+def oneapi_version() -> str:
+    """The version of Intel's compiler, as its own package names it."""
+    return next((_oneapi() / "conda-meta").glob("dpcpp-cpp-rt-*.json")).name.split("-")[3]
+
+
 LAUNCHER = BUILD / "launcher" / "SumoServe.exe"
 RUNTIME = BUILD / "runtime"
 ENGINE = BUILD / "engine" / "sumoserve.exe"
 ENGINE12 = BUILD / "engine-cuda12" / "sumoserve.exe"
+ENGINE_INTEL = BUILD / "engine-intel" / "sumoserve.exe"
 ENGINE_FN = BUILD / "engine-fn" / "sumoserve.exe"      # Qwen3.8-Flash-Next's engine (its own compiled model shape)
 # Inkling-2-Mini's own program, from the Flash-Next trees (engine_build.bat build fn / build fn12)
 ENGINE_INK = BUILD / "engine-fn" / "src" / "inkling2" / "sumoserve-inkling.exe"
@@ -240,8 +255,9 @@ def pe_imports(path: Path) -> list[str]:
 
 
 def _copy_imports(exes: list[Path], cuda: Path, dst: Path) -> list[str]:
-    """The CUDA libraries the programs import (followed through the libraries' own imports), copied into dst."""
-    have = {p.name.lower(): p for p in cuda.iterdir()}
+    """The libraries of the maker's folder the programs import (followed through the libraries' own imports), copied into dst.
+    Windows' own and the graphics driver's stay the PC's."""
+    have = {p.name.lower(): p for p in cuda.iterdir() if not p.name.lower().startswith(("api-ms-", "ucrtbase", "ze_"))}
     want, todo = [], list(exes)
     while todo:
         for name in pe_imports(todo.pop()):
@@ -281,6 +297,20 @@ def stage_engine12(dst: Path) -> list[str]:
     shutil.copy2(ENGINE12_INK, dst / "sumoserve-engine-inkling.exe")
     shutil.copy2(ENGINE12_GL, dst / "sumoserve-engine-glimmer.exe")
     return _copy_imports([ENGINE12, ENGINE12_INK, ENGINE12_GL], _cuda12_bin(), dst)
+
+
+def stage_engine_intel(dst: Path) -> list[str]:
+    """The engine for Intel cards. Its graphics adapters are loaded by name, so no import table lists them."""
+    if not ENGINE_INTEL.is_file():
+        fail(f"missing {ENGINE_INTEL} (run sumorun/scripts/engine_build.bat build intel)")
+    dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ENGINE_INTEL, dst / "sumoserve-engine.exe")
+    lib = _oneapi() / "Library" / "bin"
+    adapters = [p for pattern in ("ur_adapter_level_zero*.dll", "ur_win_proxy_loader.dll", "umf*.dll") for p in sorted(lib.glob(pattern))
+                if not p.stem.endswith("d")]          # no debug builds
+    for p in adapters:
+        shutil.copy2(p, dst / p.name)
+    return sorted({*(p.name for p in adapters), *_copy_imports([ENGINE_INTEL, *adapters], lib, dst)})
 
 
 # ---------- runtime, app, assets, licenses ----------
@@ -338,7 +368,7 @@ def stage_licenses(dst: Path, python: Path, site: Path) -> int:
         fail("missing LICENSE.md (SumoServe's license)")
     shutil.copy2(own, dst / "LICENSE.md")
     copytree(REPO / "notices", dst / "notices")
-    for d in sorted((REPO / "engine" / "third_party").iterdir()):    # the engine's built-in parts
+    for d in (*sorted((REPO / "engine" / "third_party").iterdir()), REPO / "engine-intel/sycl/include/dpct"):    # the engines' built-in parts
         for f in d.iterdir() if d.is_dir() else []:
             if f.is_file() and LICENSE_FILE.match(f.name):
                 shutil.copy2(f, dst / "notices" / f"engine-{d.name}-{f.name}")
@@ -409,7 +439,7 @@ sys.path.insert(0, sys.argv[1])
 from sumorun import models
 print(json.dumps([{**{k: m[k] for k in ("id", "title", "build_title", "summary", "engine", "prepared_gb")},
                    "memory_gb": m.get("memory_gb"), "file": m["files"][0]["name"], "download_gb": models.download_gb(m)}
-                  for m in models.CATALOG.values() if m["tested"]]))"""
+                  for m in models.CATALOG.values() if m["tested"] and not m.get("newer") and m.get("backends") != ["metal"]]))"""
     with tempfile.TemporaryDirectory() as empty:
         got = subprocess.run([sys.executable, "-c", code, str(REPO / "sumorun" / "app")], capture_output=True, text=True, check=True,
                              env={**os.environ, "SUMORUN_DATA_DIR": empty, "SUMORUN_APP_DIR": str(DIST)})
@@ -422,9 +452,9 @@ print(json.dumps([{**{k: m[k] for k in ("id", "title", "build_title", "summary",
         title = f"{m['title']} {m['build_title']}, {m['download_gb']:g} GB" + (" (recommended)" if i == 0 else "")
         about = m["summary"] + (f" {m['memory_gb']} GB of memory, card and PC combined."
                                 if m["memory_gb"] and "GB" not in m["summary"] else "")
-        old = (DIST / "engine-cuda12" / m["engine"]).is_file()
+        old, intel = ((DIST / d / m["engine"]).is_file() for d in ("engine-cuda12", "engine-intel"))
         lines.append(f"  AddModel({text(m['id'])}, {text(title)}, {text(about)}, {text(m['file'])}, "
-                     f"{round(m['download_gb'] * 10)}, {round(m['prepared_gb'] * 10)}, {old});")
+                     f"{round(m['download_gb'] * 10)}, {round(m['prepared_gb'] * 10)}, {old}, {intel});")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\ufeff" + "\n".join([*lines, "end;"]) + "\n", encoding="utf-8")
     return len(rows)
@@ -442,13 +472,14 @@ def main() -> None:
     n_server = stage_server(DIST / "server")
     dlls = stage_engine(DIST / "engine")
     dlls12 = stage_engine12(DIST / "engine-cuda12")
+    dlls_intel = stage_engine_intel(DIST / "engine-intel")
     stage_assets(DIST / "assets", DIST / "server" / "serve" / "web")
     n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime" / "LICENSE.txt", DIST / "runtime" / "Lib" / "site-packages")
     stage_cuda_licenses(DIST / "licenses", _cuda_bin().parents[1], _cuda12_bin().parent)
     n_models = installer_models(DIST_ROOT.parent / "installer" / "models.iss")
     m = write_manifest(DIST)
     print(f"staged {DIST}: {m['files']} files, {m['bytes'] / 2**30:.2f} GiB; server files {n_server}; "
-          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; python packages {n_pkgs}; models in the setup {n_models}")
+          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; Intel engine libraries {', '.join(dlls_intel)}; python packages {n_pkgs}; models in the setup {n_models}")
 
 
 if __name__ == "__main__":

@@ -210,7 +210,7 @@ def newest() -> dict | None:
 
 def _engine_here(kind: str) -> str:
     """The engine archive this install was made from (written by the setup)."""
-    folder = paths.ENGINE12_DIR if kind == "cuda12" else paths.ENGINE_DIR
+    folder = components.libraries(kind)
     try:
         return (folder / "archive.txt").read_text(encoding="utf-8").strip() if (folder / paths.ENGINE_EXE.name).is_file() else ""
     except OSError:

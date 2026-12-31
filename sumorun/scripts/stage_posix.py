@@ -6,7 +6,8 @@
 macOS: <build>/dist/SumoServe.app, Linux: <build>/dist/SumoServe/. The files are the ones stage.py lists, with these differences:
     the launcher          Contents/MacOS/SumoServe on macOS, SumoServe on Linux; on macOS all the rest is in Contents/Resources
     runtime/              Python 3.12 (python-build-standalone with requirements.txt); its program is bin/sumoserve-server
-    engine/               the build's engine folder as it is; on Linux also engine-cuda12/, for older cards
+    engine/               the build's engine folder as it is; on Linux also engine-cuda12/, for older cards, and
+                          engine-intel/
 
 The Python files are compiled here: the app never writes into its own folder. Run it with the runtime's own Python version.
 Also writes <build>/dist/manifest.json.
@@ -30,7 +31,7 @@ from sumorun import PRODUCT, __version__  # noqa: E402
 
 BUNDLE_ID, MIN_MACOS = "com.amplifiedarchitect.sumoserve", "15.0"
 LIB = Path("lib") / "python3.12"
-ENGINES = {"mac": ("engine",), "linux": ("engine", "engine-cuda12")}
+ENGINES = {"mac": ("engine",), "linux": ("engine", "engine-cuda12", "engine-intel")}
 RUNTIME_KEEP = {"bin", "lib"}                         # at the runtime's top
 TCL = ("tcl", "tk", "itcl", "thread", "libtcl", "libtk")          # tkinter's libraries, beside lib/python3.12
 

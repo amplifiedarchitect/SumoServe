@@ -228,7 +228,7 @@ class Setup:
 
     def _prepare(self, model: dict, files: dict, prep: Path) -> dict:
         run = SimpleNamespace(step=lambda words, pct: self.set(detail=words, pct=pct), tool=self._run_tool, server=paths.SERVER_DIR,
-                              log=paths.LOGS / "setup.log")
+                              log=paths.LOGS / "setup.log", hw=hardware.one_kind(settings.setup_info().get("hardware") or {})[0])
         made = models.FAMILIES[model["family"]].prepare(run, model["quant"], files, prep)
         self.set(pct=100, detail="Prepared")
         return {**made, "quant": model["quant"], "family": model["family"]}

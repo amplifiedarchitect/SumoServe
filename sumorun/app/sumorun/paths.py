@@ -9,6 +9,7 @@ Contents/MacOS; macOS and Linux: runtime/bin/, no .exe, and one engine folder):
     server\\            the server and its tools (serve\\server.py, families\\, sumoserve_control\\, tools\\, data\\)
     engine\\            sumoserve-engine.exe, sumoserve-vision.exe, the CUDA runtime files
     engine-cuda12\\     the engine for older cards (GTX 10 series, Volta; CUDA 12.9) and its CUDA 12 files
+    engine-intel\\      the engine for Intel Arc B-series cards and Intel's runtime files
     assets\\            icons
 Data folder (DATA_DIR), the user's: settings.json, run\\ (the generated run config), logs\\, and by default models\\
 and prepared\\ (the installer can put those elsewhere). SUMORUN_APP_DIR / SUMORUN_DATA_DIR override both (tests).
@@ -72,6 +73,8 @@ SERVER_EXE = PYTHON.with_name(f"sumoserve-server{EXE}")     # a copy of Python, 
 ENGINE_EXE = ENGINE_DIR / f"sumoserve-engine{EXE}"
 ENGINE12_DIR = APP_DIR / "engine-cuda12"          # older cards (hardware.engine_for)
 ENGINE12_EXE = ENGINE12_DIR / f"sumoserve-engine{EXE}"
+ENGINE_INTEL_DIR = APP_DIR / "engine-intel"        # Intel Arc B-series cards
+ENGINE_INTEL_EXE = ENGINE_INTEL_DIR / f"sumoserve-engine{EXE}"
 VISION_EXE = ENGINE_DIR / f"sumoserve-vision{EXE}"
 ICON_ICO = ASSETS / "sumo-run.ico"
 TRAY_PNG = ASSETS / "sumo-run-tray.png"

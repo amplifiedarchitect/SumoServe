@@ -1568,15 +1568,20 @@ class _IntelWin:
         return out
 
 
-def gpu_reader(index=0, amd=False):
+def gpu_reader(index=0, amd=False, intel=False):
     """The card's readings: NVML (NVIDIA), the amdgpu sysfs files with the AMD backend (#301), or IOKit's
     IOAccelerator registry on macOS (Metal backend).  `amd` comes first: no Mac runs the HIP backend, and the
     tests' AMD trees are read on a Mac too.  On Linux without NVML, an Intel Arc card's sysfs readings (#5353);
-    on Windows without NVML, an Intel Arc card's DXGI VRAM readings (_IntelWin)."""
+    on Windows without NVML, an Intel Arc card's DXGI VRAM readings (_IntelWin).  `intel`: the engine runs on the
+    Intel card, so an NVIDIA card beside it is not asked."""
     if amd:
         return _Amd(index)
     if sys.platform == "darwin":
         return _Metal(index)
+    if intel:
+        arc = (_IntelWin if os.name == "nt" else _Intel)(index)
+        if arc.ok():
+            return arc
     nv = _Nvml(index)
     if not nv.ok() and sys.platform.startswith("linux"):
         intel = _Intel(index)
@@ -1589,12 +1594,12 @@ def gpu_reader(index=0, amd=False):
     return nv
 
 
-def monitor_reader(index=0, amd=False):
+def monitor_reader(index=0, amd=False, intel=False):
     """The Monitor's reader (Telemetry): gpu_reader's, except that with the AMD backend on Windows, where the amdgpu sysfs reader
     has nothing to read, the driver's ADL2 (#4884), and on a Mac the Apple Silicon temperature and power when SUMOSERVE_MACOS_SENSORS=1
     (AppleSensors: private calls, so only here, never in the server's VRAM checks or the drafter's sizing).  Every other caller keeps
     gpu_reader, so their decisions are unchanged."""
-    g = gpu_reader(index, amd)
+    g = gpu_reader(index, amd, intel)
     if sys.platform == "darwin" and not amd and hasattr(g, "attach_sensors"):
         sensors = apple_sensors()                    # None unless SUMOSERVE_MACOS_SENSORS=1
         if sensors is not None:
@@ -1710,10 +1715,10 @@ def windows_amd_cards(adapters=None) -> list:
     return discrete or cards
 
 
-def free_vram_mib(index=0, amd=False):
+def free_vram_mib(index=0, amd=False, intel=False):
     """Free VRAM of a card in MiB, or None when it cannot be read.  An integrated Intel GPU (#6448) has no VRAM of its own: its
     free memory is what the system can still give it (_Intel.shared_free), not the size less what the engine's own clients hold."""
-    g = gpu_reader(index, amd)
+    g = gpu_reader(index, amd, intel)
     if not g.ok():
         return None
     if isinstance(g, _Intel) and g.integrated:
@@ -1864,7 +1869,7 @@ class Telemetry:
     ACTIVE_INTERVAL_S = 1.0
     IDLE_AFTER_S = 15.0
     IDLE_INTERVAL_S = 10.0
-    def __init__(self, extra=None, gpu_index=0, gpu_indices=None, amd=False):
+    def __init__(self, extra=None, gpu_index=0, gpu_indices=None, amd=False, intel=False):
         """`extra()` -> dict of more series to record each second (the server's tok/s).  `gpu_index`: the card the
         engine runs on, numbered as nvidia-smi and NVML number them (by PCI bus); `gpu_indices`: all of them when
         the model is split across several (issue #112) - the gpu_* readings are then their total (memory, power,
@@ -1876,7 +1881,7 @@ class Telemetry:
         self.now: dict = {}
         self.hist = collections.defaultdict(lambda: collections.deque(maxlen=HISTORY))
         idx = list(gpu_indices) if gpu_indices and len(gpu_indices) > 1 else [gpu_index]
-        self.gpus = [(i, monitor_reader(i, amd)) for i in idx]
+        self.gpus = [(i, monitor_reader(i, amd, intel)) for i in idx]
         self.gpus = [(i, g) for i, g in self.gpus if g.ok()] or self.gpus[:1]
         self.gpu = self.gpus[0][1]
         try:

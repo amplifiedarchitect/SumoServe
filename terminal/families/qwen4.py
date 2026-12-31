@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sumoserve_control import qwen4_family as q
 
-from .common import BACKEND, engine_flags, picture_reader, tokenizer_there, two_files_ready
+from .common import BACKEND, backend, engine_flags, picture_reader, tokenizer_there, two_files_ready
 
 ID = "qwen4"
 INFO = {"title": "Qwen4-35B-A3B", "maker": "Alibaba (Qwen)", "size": "35B, 3B active", "good_at": "fast chat, code, pictures",
@@ -123,7 +123,7 @@ def prepare(run, quant: str, files: dict, prep: Path) -> dict:
         except (RuntimeError, OSError):
             shutil.rmtree(mtp, ignore_errors=True)      # the model runs without it (slower writing)
     if not profile.is_file():
-        q.write_uniform_profile(profile, 40, 256, backend=BACKEND)
+        q.write_uniform_profile(profile, 40, 256, backend=backend(getattr(run, "hw", {})))
     return {"trunk": str(trunk), "pack": str(pack), "profile": str(profile), "mtp": str(mtp) if mtp_ok else ""}
 
 
@@ -142,8 +142,8 @@ def launch(c) -> dict:
     args = q.gguf_engine_args(prep["trunk"], c.files["shard2"], pack=prep["pack"], profile=prep["profile"], vision=picture_reader(c),
                               ctx=c.ctx, kv=c.kv, vram_gb=max((g.get("vram_gib") or 0) for g in cards) or None,
                               ram_gb=(c.hw.get("ram") or {}).get("total_gib"),
-                              unified=BACKEND == "metal", backend=BACKEND)
-    if on_the_card(prep["quant"], cards):
+                              unified=BACKEND == "metal", backend=backend(c.hw))
+    if backend(c.hw) == "cuda" and on_the_card(prep["quant"], cards):
         args.append("--resident-experts")                      # RAM holds only the experts the card does not
     # the build in its own words: the server's rules for the draft layer, pictures and memory differ per build
     config = {"arch": q.ARCH, q.BUILD_CONFIG_KEY: _base(prep["quant"])}

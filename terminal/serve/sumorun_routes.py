@@ -108,7 +108,7 @@ def _page() -> str:
 
 
 def state() -> dict:
-    from sumorun import __version__, PRODUCT, components, compression, drafter, fetcher, models, paths, settings, switch, system, updates
+    from sumorun import __version__, PRODUCT, components, compression, drafter, fetcher, hardware, models, paths, settings, switch, system, updates
     st = settings.load()
     vals = st["values"]
     autostart_state = system.autostart.state()            # read from the system every time
@@ -121,18 +121,22 @@ def state() -> dict:
     pending = sorted(k for k, s in settings.BY_KEY.items()
                      if s.get("restart") and k in run and run.get(k) != now.get(k))
     model = models.CATALOG.get(switch.current(setup), {})
+    levels = compression.offered(hardware.engine_for(setup.get("hardware") or {}))
+
+    def table(context: int) -> list:
+        return [row for row in compression.table(context) if row["id"] in {lv["id"] for lv in levels}]
     return {
         "product": PRODUCT, "system": system.NAME, "version": __version__, "page": _page(),
         "start_with_windows": autostart_state,
         "groups": [{"id": g, "label": l, "help": h} for g, l, h in settings.GROUPS],
-        "schema": settings.public_schema(),
+        "schema": [{**x, "choices": [[lv["id"], lv["label"]] for lv in levels]} if x["key"] == "compression" else x for x in settings.public_schema()],
         "values": settings.page_values(vals),
         "changed": sorted(st["changed"]),
         "running": settings.page_values(run) if run else {},
         "pending_restart": pending,
         "compression": {"info": compression.INFO, "measured": compression.MEASURED,
-                        "levels": compression.table(int(vals["context_length"])),
-                        "by_context": {str(c): compression.table(c) for c, _ in settings.CONTEXT_CHOICES}},
+                        "levels": table(int(vals["context_length"])),
+                        "by_context": {str(c): table(c) for c, _ in settings.CONTEXT_CHOICES}},
         "hardware": setup.get("hardware") or {},
         "model": {"title": model.get("title"), "quant": model.get("quant"), "license": model.get("license"),
                   "files": setup.get("files") or {}, "prepared": setup.get("prepared") or {}},

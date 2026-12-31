@@ -58,11 +58,22 @@ LEVELS = [
 if sys.platform == "darwin":
     LEVELS = [lv for lv in LEVELS if lv["kv"] in ("int8", "turbo4")]
 BY_ID = {lv["id"]: lv for lv in LEVELS}
+INTEL = ("none", "heavy")          # the formats the Intel engine has
 DEFAULT = "none"
 
 INFO = ("Keeps the model's memory of the conversation in fewer bits, so long contexts take less RAM. "
         "Higher levels save more memory and cost a little quality and speed. Up to 260K tokens every level "
         "answered the facts test like full precision; the differences show at 1M.")
+
+
+def offered(kind: str) -> list:
+    """The levels an engine (hardware.engine_for) has."""
+    return [lv for lv in LEVELS if kind != "sycl" or lv["id"] in INTEL]
+
+
+def kv(level_id: str, kind: str) -> str:
+    """The engine's word for a level; on an Intel card Light and Max are Heavy."""
+    return BY_ID[level_id if level_id in [lv["id"] for lv in offered(kind)] else "heavy"]["kv"]
 
 
 def kv_gib(level_id: str, context: int) -> float:

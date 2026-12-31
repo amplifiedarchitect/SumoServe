@@ -718,17 +718,22 @@ MTP_AUTO_OFF_BUILDS: dict = {"Ultra": "its experts do not all fit this card, and
 #: (vram_need_gib(build, DEFAULT_CONTEXT, mtp=True) for a tier; the quant's vram_min_gib for a GSQ-RCO build); everything else (every UD build, Ultra, a card that does not hold it, a shared-memory iGPU, a card
 #: that cannot be read) is plain + lookup (`--spec 2`).  `--mtp on` / Drafting MTP / DFlash2 by name always start the drafter.
 SYCL_AUTO_PLAIN_WHY = "plain decoding with lookup is the faster start for this build on this Intel Arc card"
-SYCL_AUTO_MTP_TIERS = ("Compact", "Balanced")
+SYCL_AUTO_MTP_TIERS = ("Compact", "Balanced", "Ultra")
 
 
 def sycl_auto_mtp_need_gib(build) -> float | None:
-    """The video memory (GiB) an Intel Arc card must have for Auto to start the draft layer for this build, None when Auto never does (UD builds, Ultra, unknown names)."""
+    """The video memory (GiB) an Intel Arc card must have for Auto to start the draft layer for this build (every build that fits the card, since engine 0.1.99), None for unknown names."""
     if build in SYCL_AUTO_MTP_TIERS and build in BUILD_BYTES:
         return vram_need_gib(build, DEFAULT_CONTEXT, mtp=True, kv="int8")
     if str(build or "").startswith(("GSQ-RCO-", "UkisAI-GSQ-RCO-")):
         try:
             return gguf_vram_min_gib(build)
         except Exception:                                  # noqa: BLE001 - a name the table does not know is not a GSQ build
+            return None
+    if build in GGUF_QUANT_NAMES:
+        try:
+            return gguf_plan(None, None, ctx=DEFAULT_CONTEXT, mtp=True, kv="int8", build=build)[0]
+        except Exception:                                  # noqa: BLE001
             return None
     return None
 

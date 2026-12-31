@@ -33,11 +33,11 @@ def _config(vals: dict, setup: dict) -> dict:
     # an older card (GTX 10 series, Volta) runs the CUDA 12 engine; the picture reader stays engine\\'s (CPU)
     kind = hardware.engine_for(hw)
     exe = components.engine(family.ID, family.INFO["engine"], kind)
-    if kind == "cuda12" and not exe.is_file():
-        raise RuntimeError(f"{family.INFO['title']} needs an RTX 20-series or newer card in this version of SumoServe. "
+    if kind in ("cuda12", "sycl") and not exe.is_file():
+        raise RuntimeError(f"{family.INFO['title']} needs an {'NVIDIA RTX' if kind == 'sycl' else 'RTX'} 20-series or newer card in this version of SumoServe. "
                            "Choose a Qwen4-35B-A3B build in Advanced settings.")
     run = family.launch(SimpleNamespace(
-        vals=vals, hw=hw, files=files, prep=prep, ctx=int(vals["context_length"]), kv=compression.BY_ID[vals["compression"]]["kv"],
+        vals=vals, hw=hw, files=files, prep=prep, ctx=int(vals["context_length"]), kv=compression.kv(vals["compression"], kind),
         server=paths.SERVER_DIR, vision_exe=paths.VISION_EXE if paths.VISION_EXE.is_file() else None))
     cfg = {
         "exe": str(exe), "args": run["args"], "cwd": str(paths.SERVER_DIR), "tokenizer": run["tokenizer"],
@@ -52,9 +52,9 @@ def _config(vals: dict, setup: dict) -> dict:
         "api_monitor": bool(vals["api_monitor"]),
         "idle_unload_s": int(vals["idle_unload_min"]) * 60,
     }
-    if kind == "metal":
+    if kind in ("metal", "sycl"):
         cfg["backend"] = kind
-    else:
+    if kind != "metal":
         cfg["env"] = {"SUMOSERVE_RAM_KEEP_GIB": f"{float(vals['ram_keep_gib']):g}"}
     if int(vals["reasoning_budget_tokens"] or 0):
         cfg["reasoning_budget_tokens"] = int(vals["reasoning_budget_tokens"])

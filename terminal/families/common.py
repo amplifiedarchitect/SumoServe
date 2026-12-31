@@ -6,6 +6,11 @@ from pathlib import Path
 BACKEND = "metal" if sys.platform == "darwin" else "cuda"
 
 
+def backend(hw: dict) -> str:
+    """The engine's kind for the cards the app picked."""
+    return "sycl" if any(g.get("maker") == "intel" for g in hw.get("gpus") or []) else BACKEND
+
+
 def pinned(files: dict, repo: str, revision: str) -> list:
     """role -> (remote, bytes, sha256[, local name]) as the app's file rows."""
     return [{"role": role, "name": local[0] if local else Path(remote).name, "remote": remote, "bytes": size, "sha256": sha,
@@ -40,7 +45,9 @@ def engine_flags(args: list, c) -> list:
     args = set_flag(args, "--vision", True if picture_reader(c) else None)
     if BACKEND == "metal":                                    # one memory: the engine shares it out by itself
         return args
-    args = set_flag(args, "--kv-resident", min(int(v["kv_resident"]), c.ctx) if c.ctx >= 20480 else None)
+    # an Intel card keeps the whole context: with part of it in RAM its answers changed
+    in_ram = c.ctx >= 20480 and backend(c.hw) != "sycl"
+    args = set_flag(args, "--kv-resident", min(int(v["kv_resident"]), c.ctx) if in_ram else None)
     args = set_flag(args, "--expert-cache", v["expert_cache"] or "auto")
     args = set_flag(args, "--prefill", int(v["prefill"]))
     return set_flag(args, "--vram-reserve-mib", int(v["vram_reserve_mib"]))

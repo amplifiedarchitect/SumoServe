@@ -2,6 +2,12 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.16
+
+- **Beta: Intel Arc B-series cards.** SumoServe now runs on the Arc B580, B570, B50, B60, B65 and B70, on Windows and Linux, with an engine made for them. The setup finds the card and brings the right engine. Qwen4 models only for now. Not tried on a real Intel card by us yet.
+- **The Windows setup lists only what a PC can run.** It also showed a model for Macs and two older builds.
+- **Mac: the model list compares each build with the Mac's own default, UD-Q2_K_XL.** UD-Q5_K_XL is now tested on a Mac mini M4 with 16 GB of memory: about 8 tokens a second.
+
 ## 0.1.15
 
 - **Mac: Qwen3.8-Flash-Next runs.** It did not start on a Mac before. On a Mac mini M4 with 16 GB of memory, the 125B model reads its experts from the SSD and writes 6 tokens a second.

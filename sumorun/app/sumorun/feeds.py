@@ -30,7 +30,8 @@ _VERSION = r"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\Z"
 _PART = r"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\Z"      # a component: its SumoServe's version and a number
 _ID = r"^[a-z0-9][a-z0-9._-]{0,80}\Z"
 _FILE = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\Z"
-_KINDS = "cuda13|cuda12|metal"                                          # the engine builds (hardware.engine_for)
+_KINDS = "cuda13|cuda12|metal"                                          # the engine builds (hardware.engine_for) an update names
+_PARTS = _KINDS + "|sycl"                                               # the first versions refuse a feed with another engine: an update's setup gets Intel's
 _WORDS = r"^[^\x00-\x1f\x7f]*\Z"
 
 
@@ -79,7 +80,7 @@ SCHEMAS = {
     "components": _obj({
         "serial": _SERIAL,
         "components": _list(_obj({
-            "id": _match(rf"^(server|engine-[a-z0-9][a-z0-9._-]{{0,60}}-({_KINDS}))\Z"), "version": _match(_PART),
+            "id": _match(rf"^(server|engine-[a-z0-9][a-z0-9._-]{{0,60}}-({_PARTS}))\Z"), "version": _match(_PART),
             "api": {"type": "integer", "minimum": 1, "maximum": 1000}, "name": _match(_FILE), **_DOWNLOAD,
         }), 50)}),
 }

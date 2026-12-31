@@ -1,7 +1,7 @@
 # Copyright Efficiency Solutions LLC. Licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md).
 """A newer server folder or engine program without a new SumoServe (components.json, the third signed feed).
 
-Ids: "server" (the whole server folder, its family modules included) and "engine-<family>-<cuda13|cuda12|metal>" (one engine program;
+Ids: "server" (the whole server folder, its family modules included) and "engine-<family>-<cuda13|cuda12|sycl|metal>" (one engine program;
 NVIDIA's libraries stay in the installed engine folder). A version is this SumoServe's own plus a number (0.1.1.3), so a newer
 SumoServe always goes before the components made for an older one.
 
@@ -65,8 +65,8 @@ def engine_id(family: str, kind: str) -> str:
 
 
 def libraries(kind: str) -> Path:
-    """The installed engine folder of a card kind: its programs, and the CUDA files every engine program uses."""
-    return paths.ENGINE12_DIR if kind == "cuda12" else paths.ENGINE_DIR
+    """The installed engine folder of a card kind: its programs, and the runtime files every engine program uses."""
+    return {"cuda12": paths.ENGINE12_DIR, "sycl": paths.ENGINE_INTEL_DIR}.get(kind, paths.ENGINE_DIR)
 
 
 def engine(family: str, program: str, kind: str) -> Path:

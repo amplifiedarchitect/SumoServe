@@ -31,6 +31,8 @@ def problem(setup: dict) -> str | None:
     hw = setup.get("hardware") or {}
     if hardware.engine_for(hw) == "metal":
         return "DFlash 2 is not on the Mac yet"
+    if hardware.engine_for(hw) == "sycl":
+        return "DFlash 2 is not on Intel cards yet"
     if hardware.engine_for(hw) != "cuda13":
         return "DFlash 2 needs an RTX 20-series or newer card"
     cards = [g for g in hw.get("gpus") or [] if tuple(g["cc"]) >= hardware.NEW_CC]

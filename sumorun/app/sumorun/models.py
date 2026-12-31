@@ -127,7 +127,7 @@ def offered(model_id: str, current: str | None = None, hw: dict | None = None, h
         return False
     kind = hardware.engine_for(hw) if hw else None
     # "backends": the engines with code for the build's number formats
-    if kind and m.get("backends") and ("metal" if kind == "metal" else "cuda") not in m["backends"]:
+    if kind and m.get("backends") and (kind if kind in ("metal", "sycl") else "cuda") not in m["backends"]:
         return False
     return not hw or components.has_engine(m["family"], m["engine"], kind)
 

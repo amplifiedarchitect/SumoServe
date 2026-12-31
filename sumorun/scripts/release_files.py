@@ -7,6 +7,7 @@ run them). Writes build/installer/SumoServe-<version>-files.md, the text of the 
     every file inside each archive: size, SHA-256, and where it comes from
         NVIDIA's libraries: the version and NVIDIA's own download of it; the CUDA 12 ones are compared byte for byte
         with NVIDIA's archives, the CUDA 13 ones with the CUDA toolkit they were copied from
+        Intel's libraries: Intel's compiler, whose files they are, unchanged
         SumoServe's own programs: built from this repository's engine/ folder (engine_build.bat), with the build time
 
 Run after engine_pack.py and build.cmd:  python3 sumorun/scripts/release_files.py [--commit SHA]
@@ -46,7 +47,8 @@ WHAT = {
     "cublas64_13.dll": "NVIDIA cuBLAS", "cublasLt64_13.dll": "NVIDIA cuBLASLt",
 }
 ARCHIVE_FOR = {"cuda13": "NVIDIA cards from the RTX 20 and GTX 16 series on (CUDA 13)",
-               "cuda12": "older NVIDIA cards: GTX 10 series and Volta (CUDA 12)"}
+               "cuda12": "older NVIDIA cards: GTX 10 series and Volta (CUDA 12)",
+               "intel": "Intel Arc B-series cards (beta)"}
 
 
 INSTALL = {
@@ -135,12 +137,14 @@ def cuda13_matches() -> dict:
     return {sha256_file(p): (ver, name, url, "toolkit") for p in CUDA13_BIN.glob("cublas*64_13.dll")}
 
 
-# archive (cuda13 / cuda12) -> file in it -> the build that made it (stage.py's sources)
+# archive (cuda13 / cuda12 / intel) -> file in it -> the build that made it (stage.py's sources)
 BUILT_FROM = {"cuda13": {"sumoserve-engine.exe": stage.ENGINE, "sumoserve-engine-fn.exe": stage.ENGINE_FN,
                          "sumoserve-engine-inkling.exe": stage.ENGINE_INK, "sumoserve-engine-nemochonk.exe": stage.ENGINE_NC,
                          "sumoserve-engine-glimmer.exe": stage.ENGINE_GL},
               "cuda12": {"sumoserve-engine.exe": stage.ENGINE12, "sumoserve-engine-inkling.exe": stage.ENGINE12_INK,
-                         "sumoserve-engine-glimmer.exe": stage.ENGINE12_GL}}
+                         "sumoserve-engine-glimmer.exe": stage.ENGINE12_GL},
+              "intel": {"sumoserve-engine.exe": stage.ENGINE_INTEL}}
+FOLDER = {"intel": "engine-intel"}               # an engine whose source is not in engine/
 
 
 def built_commit(tag: str, f: dict) -> str | None:
@@ -175,10 +179,10 @@ ALONE = {"nemochonk": (["engine/src/nemochonk", "engine/include/sumoserve/nemoch
 SCRIPT = "sumorun/scripts/engine_build.bat"
 
 
-def same_source(a: str, b: str, program: str) -> bool:
+def same_source(a: str, b: str, program: str, folder: str = "engine") -> bool:
     """A program's own source differs between commits a and b in comment lines only, and the build script lost or changed
     no code line (new lines are another engine's build mode)."""
-    own = next((src for name, (src, _) in ALONE.items() if name in program), None) or \
+    own = [folder] if folder != "engine" else next((src for name, (src, _) in ALONE.items() if name in program), None) or \
         ["engine", ":(exclude,glob)engine/tests/**", *(f":(exclude,glob){p}{'' if '*' in p else '/**'}" for src, tests in ALONE.values() for p in (*src, *tests))]
     for paths, signs in ((own, ("+", "-")), ([SCRIPT], ("-",))):
         for line in git("diff", "-U0", a, b, "--", *paths).splitlines():
@@ -199,7 +203,7 @@ def main() -> None:
     args = ap.parse_args()
     public_of = dict(pair.split("=", 1) for pair in args.public_of)
     iss = (OUT / "engines.iss").read_text()
-    names = dict(re.findall(r'#define Engine(\d+)Name "([^"]+)"', iss))
+    names = dict(re.findall(r'#define Engine(\w+)Name "([^"]+)"', iss))
     setups = sorted(OUT.glob("SumoServe-Setup-*.exe"))
     if len(setups) != 1 or not names:
         sys.exit(f"{OUT} must hold one SumoServe-Setup-*.exe and engines.iss")
@@ -232,18 +236,19 @@ def main() -> None:
              *(f"- {INSTALL[system].format(p.name)}" for system, p in downloads.items()), "",
              "Models are downloaded later, from Hugging Face, each file checked against its SHA-256.", "",
              f"Made from commit `{shown}` of this repository. The source of everything below is in it, except NVIDIA's "
-             "libraries, which are NVIDIA's own files, unchanged.", "",
+             "and Intel's libraries, which are their own files, unchanged.", "",
              "## Release files", "", "| File | Size | SHA-256 | Description |", "|---|---|---|---|",
              *(f"| `{p.name}` | {gb(p.stat().st_size)} | `{sha256_file(p)}` | SumoServe for {system.capitalize()} |"
                for system, p in downloads.items())]
     archives = []
-    for key in sorted(names, reverse=True):
+    for key in sorted(names, key=lambda k: (k.isdigit(), k), reverse=True):
         a = OUT / names[key]
-        tag = f"cuda{key}"
+        tag = f"cuda{key}" if key.isdigit() else key.lower()
         archives.append((tag, a))
         lines.append(f"| `{a.name}` | {gb(a.stat().st_size)} | `{sha256_file(a)}` | the engine for "
                      f"{ARCHIVE_FOR[tag]}; the setup downloads it |")
     for tag, a in archives:
+        folder = FOLDER.get(tag, "engine")
         lines += ["", f"## Inside `{a.name}`", "", "| File | Size | SHA-256 | Where it comes from |", "|---|---|---|---|"]
         for f in archive_files(a):
             what = WHAT.get(f["name"], "")
@@ -256,19 +261,21 @@ def main() -> None:
                 src = (f"{what} {ver}, NVIDIA's file, unchanged: the same bytes as in NVIDIA's {link}" if kind == "archive"
                        else f"{what} {ver}, NVIDIA's file, copied unchanged from NVIDIA's CUDA toolkit; NVIDIA's own "
                             f"download of this version: {link}")
+            elif tag == "intel" and f["name"] not in BUILT_FROM[tag]:
+                src = f"Intel's file, unchanged, from Intel's oneAPI DPC++ compiler {stage.oneapi_version()}"
             else:
                 made = built_commit(tag, f)
                 if made and args.public:
-                    if same_source(made, commit, f["name"]):
+                    if same_source(made, commit, f["name"], folder):
                         made = args.public
-                    elif not (made := next((sha for c, sha in public_of.items() if same_source(made, c, f["name"])), None)):
+                    elif not (made := next((sha for c, sha in public_of.items() if same_source(made, c, f["name"], folder)), None)):
                         sys.exit(f"the source of {f['name']} changed in code since it was built, and the source it was built from is not public")
-                src = (f"{what}, built from commit `{made[:9]}` of this repository (`engine/`, `sumorun/scripts/engine_build.bat`)"
+                src = (f"{what}, built from commit `{made[:9]}` of this repository (`{folder}/`, `sumorun/scripts/engine_build.bat`)"
                        if made else
-                       f"{what}, built {f['built']} from this repository's `engine/` folder (`sumorun/scripts/engine_build.bat`)")
+                       f"{what}, built {f['built']} from this repository's `{folder}/` folder (`sumorun/scripts/engine_build.bat`)")
             lines.append(f"| `{f['name']}` | {gb(f['bytes'])} | `{f['sha256']}` | {src} |")
     lines += ["", f"`engine/` last changed in commit {eng}. NVIDIA's libraries are covered by NVIDIA's CUDA license, "
-              "installed with SumoServe in `licenses\\` (`NVIDIA-CUDA-EULA.txt`, `NVIDIA-CUDA12-EULA.txt`). SumoServe's own parts: PolyForm Shield 1.0.0; "
+              "installed with SumoServe in `licenses\\` (`NVIDIA-CUDA-EULA.txt`, `NVIDIA-CUDA12-EULA.txt`), Intel's by Intel's licenses (`notices\\intel-oneapi`). SumoServe's own parts: PolyForm Shield 1.0.0; "
               "The open-source code it is built on: MIT (see `notices/ENGINE-MIT.txt`).", ""]
     dest = OUT / f"SumoServe-{version}-files.md"
     dest.write_text("\n".join(lines))

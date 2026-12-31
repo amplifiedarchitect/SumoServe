@@ -3,7 +3,7 @@
 #
 #   sumorun/scripts/build_posix.sh mac-arm64|mac-x64|linux-x64 [step ...]
 #
-# steps: runtime launcher engine stage, and pack on Linux (default: all; an x64 Mac has no engine of its own). JOBS (2) compilers run at once.
+# steps: runtime launcher engine stage, and intel and pack on Linux (default: all; an x64 Mac has no engine of its own). JOBS (2) compilers run at once.
 #   Mac    needs Xcode's command line tools, uv, cmake and ninja on PATH, and Apple's metal-cpp headers in METAL_CPP_DIR.
 #          sign_mac.sh signs the app and makes the disk image.
 #   Linux  runs inside linux_root.sh, which brings all it needs. pack makes the .deb.
@@ -14,7 +14,7 @@ case $target in
   mac-arm64) arch=arm64 python=aarch64-apple-darwin release=macos-aarch64-none ;;
   mac-x64) arch=x86_64 python=x86_64-apple-darwin release=macos-x86_64-none ;;
   linux-x64) arch=x86_64 python=x86_64-manylinux_2_34 release=linux-x86_64-gnu ;;
-  *) echo "usage: $0 mac-arm64|mac-x64|linux-x64 [runtime launcher engine stage pack]" >&2; exit 2 ;;
+  *) echo "usage: $0 mac-arm64|mac-x64|linux-x64 [runtime launcher engine intel stage pack]" >&2; exit 2 ;;
 esac
 system=${target%-*} out=$PWD/build/$target version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' sumorun/app/sumorun/__init__.py)
 export MACOSX_DEPLOYMENT_TARGET=15.0
@@ -104,6 +104,42 @@ engine_linux() {   # as engine_build.bat
   strip "$out"/engine{,-cuda12}/sumoserve-*
 }
 
+intel() {   # Qwen4 on Intel Arc B-series cards, as engine_build.bat's intel
+  local one=${ONEAPI:?} to=$out/engine-intel lib name from
+  local older=$one/ocloc/usr/lib/x86_64-linux-gnu       # libraries made for Ubuntu 22.04: they go first
+  local -a todo
+  export PATH=$one/bin:$one/bin/compiler:$one/ocloc/bin:$PATH LD_LIBRARY_PATH=$one/lib:$older
+  export CMPLR_ROOT=$one
+  compile engine-intel/sycl "$out/qwen4-intel" sumoserve -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx -DCMAKE_PREFIX_PATH="$one" \
+    -DSUMOSERVE_SYCL_PARITY=OFF -DSUMOSERVE_SYCL_NO_ONEMKL=ON -DSUMOSERVE_SYCL_AOT=bmg-g31,bmg-g21 -DSUMOSERVE_GEOMETRY=q4_lite \
+    -DSUMOSERVE_WINDOW_MAX_T=128
+  rm -rf "$to"
+  mkdir -p "$to"
+  cp "$out/qwen4-intel/sumoserve" "$to/sumoserve-engine"
+  strip "$to/sumoserve-engine"
+  # its libraries: what it and they name, and the adapters and the loader Intel's runtime opens by name; the driver stays the PC's
+  todo=("$to/sumoserve-engine")
+  for lib in "$one"/lib/libur_adapter_level_zero{,_v2}.so.0 "$older"/libze_loader.so.1; do
+    cp -L "$lib" "$to/"
+    todo+=("$to/${lib##*/}")
+  done
+  while (( ${#todo[@]} )); do
+    lib=${todo[0]} todo=("${todo[@]:1}")
+    for name in $(readelf -d "$lib" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+      [[ ! -e $to/$name && ! $name =~ ^lib(stdc\+\+|gcc_s|c|m)\.so ]] || continue
+      from=$older/$name
+      [[ -e $from ]] || from=$one/lib/$name
+      [[ -e $from ]] || continue                       # Ubuntu's own
+      cp -L "$from" "$to/"
+      todo+=("$to/$name")
+    done
+  done
+  for lib in "$to"/*; do
+    chmod 755 "$lib"
+    patchelf --set-rpath '$ORIGIN' "$lib"
+  done
+}
+
 stage() {
   local tools=$out/tools
   [[ -x $tools/bin/python ]] || { uv venv --quiet --python 3.12 "$tools" && uv pip install --quiet --python "$tools/bin/python" pillow; }
@@ -130,7 +166,7 @@ pack() {
   rm -rf "$root"
 }
 
-(( $# )) || { set -- runtime launcher engine stage; [[ $system == mac ]] || set -- "$@" pack; }
+(( $# )) || { set -- runtime launcher engine stage; [[ $system == mac ]] || set -- runtime launcher engine intel stage pack; }
 for step in "$@"; do
   echo "== $target $step"
   "$step"

@@ -93,7 +93,7 @@ SCHEMA = [
               "graphics memory."),
     dict(key="gpu", group="memory", card=True, label="Graphics card", kind="text", default="", restart=True,
          placeholder="automatic",
-         help="Which NVIDIA card to use, by its number (0, 1, ...), or several for a split (0,1). Empty = automatic."),
+         help="Which graphics card to use, by its number (0, 1, ...), or several for a split (0,1). Empty = automatic."),
     dict(key="idle_unload_min", group="memory", label="Unload the model when idle (minutes)", kind="int",
          default=30, min=0, restart=True,
          help="After this many minutes without a request, the model leaves memory so games and other programs can "
