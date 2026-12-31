@@ -178,6 +178,7 @@ from serve.server_parts.engines import (  # noqa: F401  (moved unchanged, file s
     EngineNonFinite,
     EngineSilent,
     EngineStarting,
+    EngineStopped,
     EngineStuck,
     FATAL_PREFIXES,
     GpuBusy,
@@ -423,6 +424,15 @@ def popen(what: str, args: list, role: str = "engine", **kw):
 
 # How long close() gives the engine at each step of ending it (seconds). Module values so that a test can shorten them.
 ENGINE_QUIT_WAIT_S, ENGINE_TERM_WAIT_S, ENGINE_KILL_WAIT_S = 20, 5, 20
+
+
+def end_process(proc) -> None:
+    """Kill a process without waiting for its end; one that is gone already is fine."""
+    try:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+    except OSError:
+        pass
 
 
 def end_leftover_engines(exe: str) -> None:
@@ -930,6 +940,7 @@ class SumoServeEngine:
     retries: tuple = (None, None)       # (retry_args, retry_vram_args) of the next start
     draft_note = ""                     # why this start's drafter is not the one asked for
     _weights_floor = 0
+    stop_check = None                   # Service._leave_if_stopped: raises EngineStopped in a start that POST /stop ended
 
     def __init__(self, exe: str, args: list[str], cwd: str | None = None, log: str | None = None,
                  env: dict | None = None, lazy: bool = False, cpus: list[int] | None = None, _attempt: int = 0,
@@ -1016,6 +1027,7 @@ class SumoServeEngine:
             print(f"[sumoserve] engine priority: nice +{nice} (this PC has built-in Radeon graphics that usually draw the desktop; "
                   "SUMOSERVE_ENGINE_NICE=0 turns it off)", flush=True)
         end_leftover_engines(exe)                        # one an earlier run lost still holds the GPU and the memory
+        self._leave_if_stopped(None, loading)
         oomd_pacer.make_room(args)                       # Linux desktop: the file cache an earlier start left is dropped first, so the engine's RAM is free (serve/oomd_pacer.py)
         spawned_at = time.monotonic()
         try:
@@ -1028,6 +1040,7 @@ class SumoServeEngine:
                 self.log.close()
             raise
         proc = self.proc                                 # THIS start's process: a close() from another thread may set self.proc to None meanwhile (#4792)
+        self._leave_if_stopped(proc, loading)            # kill_now() may have looked before self.proc was set
         oomd_pacer.start(proc, loading, args=args)                # Linux desktop: keeps systemd-oomd from ending the load (serve/oomd_pacer.py); not on other systems
         # the READY read has a timeout (#1317): the lines come from a thread, up to READY, so the rest of the stream
         # stays for _pump (one reader at a time)
@@ -1071,6 +1084,7 @@ class SumoServeEngine:
                     self.log.close()
             except (OSError, subprocess.TimeoutExpired):
                 pass
+            self._leave_if_stopped()
             if not timed_out and _attempt < START_RETRIES and \
                     transient_start_failure(log, log_start, time.monotonic() - spawned_at, proc.returncode):
                 wait_s = 2.0 * (2 ** _attempt)              # 2, 4, 8 s: the previous process's GPU queues go away
@@ -1085,7 +1099,7 @@ class SumoServeEngine:
                           f"{' (' + exit_words + ')' if exit_words else ''}; it may be a GPU runtime that was not "
                           f"ready yet: starting it again in {wait_s:.0f} s (try {_attempt + 2} of {START_RETRIES + 1})",
                           flush=True)
-                time.sleep(wait_s)
+                self._start_pause(wait_s)
                 SumoServeEngine.__init__(self, exe, args, cwd, log, env, lazy, cpus, _attempt + 1, retry_args, retry_vram_args)
                 return
             short_reason = None if timed_out else vram_fit.engine_stop_reason(start_log_text(log, log_start).splitlines())
@@ -1162,6 +1176,7 @@ class SumoServeEngine:
         except Exception:                               # noqa: BLE001 - a note must never stop a start
             pass
         self.ended = False                              # READY: alive from here (restart() set it True, #344)
+        self._leave_if_stopped(proc)
         self.closing = False                            # #6055: close() is ending this engine (set before its STOP)
         # the engine's stdout on a thread, so a request can wait with a timeout (heartbeats, cancel checks)
         self.gen = self.__dict__.get("gen", 0) + 1      # which engine process this is (a request notes its own); first, so
@@ -1430,6 +1445,37 @@ class SumoServeEngine:
         if self.full_start:                              # other programs may have given the card back by the next load
             (self.spawn, self.retries), self.full_start, self.draft_note = self.full_start, None, ""
 
+    def running(self) -> bool:
+        """The process exists: loading, working, idle or stuck."""
+        proc = getattr(self, "proc", None)
+        return proc is not None and proc.poll() is None
+
+    def kill_now(self):
+        """End the engine process at once, whatever it is doing. Returns it; the caller waits for its end."""
+        self.unloaded = self.ended = True
+        proc = getattr(self, "proc", None)
+        end_process(proc)
+        return proc
+
+    def _leave_if_stopped(self, proc=None, loading=None) -> None:
+        """In a start: raises EngineStopped once POST /stop ended it, and ends the process this start made."""
+        if self.stop_check is None:
+            return
+        try:
+            self.stop_check()
+        except EngineStopped:
+            if loading is not None:
+                loading.set()
+            self.unloaded = self.ended = True
+            end_process(proc)
+            raise
+
+    def _start_pause(self, seconds: float) -> None:
+        until = time.monotonic() + seconds
+        while (left := until - time.monotonic()) > 0:
+            self._leave_if_stopped()
+            time.sleep(min(0.25, left))
+
     RESTART_RETRY_S = 15.0   # between the tries of restart(): a dying engine's VRAM may take a while to come back
 
     def _ready_signs(self) -> tuple[int, int]:
@@ -1481,6 +1527,8 @@ class SumoServeEngine:
                 try:
                     self.__init__(*self.spawn, *((0, *self.retries) if any(self.retries) else ()))
                     break
+                except EngineStopped:
+                    raise
                 except RuntimeError:
                     try:
                         self.proc.wait(timeout=60)
@@ -1490,7 +1538,7 @@ class SumoServeEngine:
                         raise
                     print(f"[sumoserve] the engine did not start (try {i + 1} of {tries}); again in "
                           f"{self.RESTART_RETRY_S:g} s", flush=True)
-                    time.sleep(self.RESTART_RETRY_S)
+                    self._start_pause(self.RESTART_RETRY_S)
         finally:
             self.starting = False
             # a lazy first start never reached the post-READY __init__ where slot_cv is made (#1527)
@@ -3605,6 +3653,7 @@ class Vision:
         try:
             self._start_gpu_reader()
         except (RuntimeError, OSError) as e:
+            self._leave_if_stopped()
             fallback = getattr(self, "fallback", None)
             if fallback is None:
                 raise
@@ -3614,6 +3663,29 @@ class Vision:
             print(f"[sumoserve] the GPU picture reader did not start ({why}); pictures are read on the CPU{again}", flush=True)
             self.spawn, self.fallback, self.on_cpu = fallback, None, True
             self._start_reader()
+
+    stop_check = None                   # as SumoServeEngine.stop_check
+
+    def _leave_if_stopped(self, proc=None) -> None:
+        if self.stop_check is None:
+            return
+        try:
+            self.stop_check()
+        except EngineStopped:
+            self.stopped = True
+            end_process(proc)
+            raise
+
+    def running(self) -> bool:
+        proc = self.proc
+        return proc is not None and proc.poll() is None
+
+    def kill_now(self):
+        """End the encoder process at once. Returns it; the caller waits for its end."""
+        self.stopped = True
+        proc = self.proc
+        end_process(proc)
+        return proc
 
     def _start_gpu_reader(self):
         """`_start_reader`, tried again when the start failed in the GPU context itself on a Linux Arm machine with shared memory (DGX Spark; see
@@ -3632,6 +3704,7 @@ class Vision:
                     print(f"vit-prof: GPU reader started after {retries} retries, {time.monotonic() - first:.2f} s", flush=True)
                 return res
             except (RuntimeError, OSError) as e:
+                self._leave_if_stopped()
                 text = str(e) + chr(10) + vision_log_tail(log, since=since)
                 if not vision_reader.retry_gpu_start(linux=sys.platform.startswith("linux"), arm=platform.machine().lower() in ("aarch64", "arm64"),
                                                      hip="hip" in Path(str(args[0])).name.lower(), text=text, retries_done=retries,
@@ -3678,6 +3751,7 @@ class Vision:
         self.proc = popen("the image encoder", args, role="vision", stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=log or subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", bufsize=1,
                           env=env, cwd=self.dir)
+        self._leave_if_stopped(self.proc)
         strays: list[str] = []
         try:
             line = self._await_ready(VISION_READY_S, strays)
@@ -3705,6 +3779,7 @@ class Vision:
         # Since 0.2.16 sumoserve-vision has no other reader to fall back on: a GPU reader that does not start is replaced by the CPU reader (_start).
         words = line.split()
         self.reader = words[2] if len(words) > 2 else None
+        self._leave_if_stopped(self.proc)
 
     #: how long a reader that has already ended may still hold its output pipe open (a debugger attached to it, a child it started) before the start is
     #: judged: the pipe's end does not come, the process's end is what counts.
@@ -4007,8 +4082,11 @@ class Vision:
             except (OSError, subprocess.TimeoutExpired):
                 pass
         for pipe in (proc.stdin, proc.stdout):
-            if pipe is not None:
-                pipe.close()
+            try:
+                if pipe is not None:
+                    pipe.close()
+            except OSError:                             # the QUIT above never reached a killed encoder
+                pass
         self.stopped = True
 
     def shutdown(self):
@@ -4802,6 +4880,8 @@ class Service:
         self.config_effort = None                     # #1641: the config's "reasoning_effort": the level for requests with none
         self.keep_awake = None                        # #1727 (opt-in): serve.keepawake.KeepAwake, the config's "prevent_sleep"
         self.fifo = threading.Lock()
+        for part in self._killable():                 # their starts end when POST /stop ends the request that asked for them
+            part.stop_check = self._leave_if_stopped
         self.slot_save_path = None                    # --slot-save-path: /slots/0?action=save|restore (off when None)
         self.embeddings = threading.local()           # the current request's image embeddings file (GENI)
         self.api_key = ""                              # when set, /v1/* needs it (Bearer or x-api-key)
@@ -5053,6 +5133,68 @@ class Service:
                 cancel.set()
                 if active:
                     self.client_disconnect_cancels += 1
+
+    # ------------------------------------------------------------------ POST /stop
+    STOP_WAIT_S = 60.0           # the system frees tens of GB of pinned memory before the process is gone
+    stops = 0                    # how often /stop ran; a request keeps the count it began with, and a higher one ends it
+    stopped = False              # /stop ended the model, and nothing has loaded it since
+    loading = False
+    stop_lock = threading.Lock()
+
+    def mark_request(self) -> None:
+        """A request begins on this thread: only a /stop after this ends it."""
+        with self.stop_lock:
+            self.request_trace.stops = self.stops
+
+    def was_stopped(self) -> bool:
+        return getattr(self.request_trace, "stops", self.stops) != self.stops
+
+    def _leave_if_stopped(self) -> None:
+        if self.was_stopped():
+            raise EngineStopped()
+
+    def _killable(self) -> list:
+        """The engine (each one, with replicas or split serving) and the picture encoder."""
+        eng = self.engine
+        engines = list(getattr(eng, "engines", None) or [e for e in (getattr(eng, "prefill", None), getattr(eng, "decode", None)) if e is not None]
+                       or [eng])
+        return [p for p in (*engines, self.vision) if hasattr(p, "kill_now")]
+
+    def can_stop(self) -> bool:
+        """Something runs that /stop would end."""
+        s = self.status
+        return bool(self.loading or s.get("busy") or s.get("queued") or self.live_reqs
+                    or any(p.running() for p in self._killable()))
+
+    def stop(self) -> str:
+        """End every request, running or waiting, and kill the engine: "stopped", or "not loaded" when nothing ran.
+        Returns once the processes are gone; EngineStuck when one is not after STOP_WAIT_S. The next request loads the model."""
+        with self.stop_lock:
+            if not self.can_stop():
+                return "not loaded"
+            self.stops += 1
+            self.stopped = True
+            killed = [(part, part.kill_now()) for part in self._killable()]
+        if self.status.get("busy") and self.status.get("phase") == "generating an image":
+            self.cancel_owned_requests()                  # its program is not the engine
+        print("[sumoserve] stopped by the Stop button; the next request loads the model again", flush=True)
+        deadline = time.monotonic() + self.STOP_WAIT_S
+        for _part, proc in killed:
+            try:
+                if proc is not None:
+                    proc.wait(timeout=max(0.1, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                raise EngineStuck("The engine was ended, but the system is still releasing its memory.") from None
+        if self.fifo.acquire(timeout=max(0.1, deadline - time.monotonic())):      # the ended requests have let go of it
+            try:
+                for part, proc in killed:
+                    if proc is not None and part.proc is proc:       # not one that a new request started meanwhile
+                        part.unload()
+                        self.vision_held = False
+                self._clear_prompt_caches()
+            finally:
+                self.fifo.release()
+        return "stopped"
 
     @contextlib.contextmanager
     def _inference_fifo(self, deadline: float | None, cancel: threading.Event | None = None):
@@ -5557,6 +5699,21 @@ class Service:
             raise EngineDied(self._crash_loop_text(len(times), why))
 
     def ensure_loaded(self):
+        """_load_engine for a request that POST /stop has not ended. The caller holds self.fifo."""
+        with self.stop_lock:
+            self._leave_if_stopped()
+            if self.loaded() and not self._vision_down():
+                return
+            self.stopped, self.loading = False, True
+        try:
+            self._load_engine()
+        except Exception:
+            self._leave_if_stopped()
+            raise
+        finally:
+            self.loading = False
+
+    def _load_engine(self):
         """Start the engine if it is not running (unloaded, or it died - issue #27), after the before_load hook and
         the free-VRAM check.  The caller holds self.fifo."""
         if self.loaded() and not self._vision_down():
@@ -6001,6 +6158,7 @@ class Service:
                 # #4636: prompt tokens the prefix cache already held for the running request (RESUME): the Context gauge's Cached share
                 "reused": int(getattr(self.engine, "reused", 0) or 0) if s.get("busy") else None,
                 "tok_s_window_s": RATE_WINDOW_S if state == "generating" else None}
+        live.update(can_stop=self.can_stop(), stopped=self.stopped)
         if state == "reading" and progress:
             live["prompt_read"], live["prompt_total"] = progress
         par = int(getattr(self.engine, "batch", 0) or 0)
@@ -6213,9 +6371,14 @@ class Service:
         else:
             while not self.fifo.acquire(timeout=0.25):
                 if cancel.is_set():
+                    self._leave_if_stopped()
                     raise ClientGone()
         try:
+            self._leave_if_stopped()
             yield
+        except Exception:
+            self._leave_if_stopped()                     # a killed encoder reads as a bad picture
+            raise
         finally:
             self.fifo.release()
 
@@ -6907,6 +7070,7 @@ class Service:
                     # #1603: a parallel request stays counted as queued until it is registered as running below -
                     # waiting here for the fifo (an image encode, a /v1/vram resize) left it neither - and one on a
                     # loaded engine has nothing to start, so it does not wait for the fifo at all
+                    self._leave_if_stopped()
                     if not par:
                         self.ensure_loaded()
                     elif not (self.loaded() and not self._vision_down()):
@@ -7060,8 +7224,9 @@ class Service:
                         except EngineNonFinite:
                             nonfinite = True
                         except EngineDied as e:
-                            finish = "error"
-                            self._say_died(e)
+                            finish = "cancel" if self.was_stopped() else "error"
+                            if finish == "error":
+                                self._say_died(e)
                             raise
                         except QueueWaitExpired:
                             finish = "error"
@@ -7417,6 +7582,7 @@ class Service:
                                 self.status.pop("tool", None)
         except QueueCancelled:
             finish = "cancel"
+            self._leave_if_stopped()
             yield "done", {"finish": "cancel", "completion_tokens": 0, "reused": 0, "timings": None,
                            "reasoning_tokens": 0, "reasoning_recoveries": 0}
             return
@@ -7426,7 +7592,8 @@ class Service:
                 self.queue_timeouts += 1
             raise
         except Exception:
-            finish = "error"
+            finish = "cancel" if self.was_stopped() else "error"
+            self._leave_if_stopped()
             raise
         finally:
             with self.status_lock:
@@ -7606,6 +7773,9 @@ def run_with_mcp(svc: Service, hub, messages, tools, kw, ids, thinking, max_new,
                 while worker.is_alive():
                     worker.join(1.0)
                     if worker.is_alive():
+                        if svc.was_stopped():
+                            cancel.set()                 # stop the tool too
+                            svc._leave_if_stopped()
                         yield "ping", None
             except GeneratorExit:
                 cancel.set()                             # the client is gone: stop the tool too
@@ -8532,7 +8702,8 @@ def make_handler(svc: Service):
                                  "family": svc.family,
                                  "images": svc.has_vision(), "api_key": bool(svc.api_key),
                                  "image_generation": svc.images is not None,
-                                 "loaded": svc.loaded(), "service": "sumo-run", **({"mac": True} if sys.platform == "darwin" else {})})
+                                 "loaded": svc.loaded(), **({"stopped": True} if svc.stopped else {}),
+                                 "service": "sumo-run", **({"mac": True} if sys.platform == "darwin" else {})})
             elif path.startswith("/v1/images/files/"):
                 # response_format url: the name (32 random hex digits) is the access, as an OpenAI image URL is
                 f = svc.images.file(path[len("/v1/images/files/"):]) if svc.images is not None else None
@@ -8642,6 +8813,7 @@ def make_handler(svc: Service):
                 return
             if not self._authorized():
                 return
+            svc.mark_request()
             path = self.path.split("?")[0].rstrip("/")   # issue #55: Claude Code posts /v1/messages?beta=true
             path = V1_V1_ALIASES.get(path, path)         # an Anthropic client given ".../v1" as its base posts /v1/v1/messages
             if (path.startswith("/v1/") or path == "/completion") and self._foreign_page():
@@ -8652,10 +8824,17 @@ def make_handler(svc: Service):
             if path == "/config":
                 self._config_post()
                 return
-            if path in ("/unload", "/load") and not self._control_body():
+            if path in ("/unload", "/load", "/stop") and not self._control_body():
                 return
             # JSON from SumoServe's own page only, as /settings: else a plain form POST from any site unloads the model
             if path in ("/unload", "/load") and not self._own_page("the model can be loaded or unloaded"):
+                return
+            if path == "/stop":                              # end every request and the engine now, whatever it is doing
+                if self._own_page("the model can be stopped"):
+                    try:
+                        self._json(200, {"status": svc.stop()})
+                    except EngineStuck as e:
+                        self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                 return
             # the same for the slot files: else any site could overwrite a saved conversation or replace the live one
             if path.startswith("/slots/") and not self._own_page("conversations can be saved or restored"):
@@ -8685,6 +8864,8 @@ def make_handler(svc: Service):
                     ra = getattr(e, "retry_after", None)
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}},
                                headers={"Retry-After": int(ra)} if ra else None)
+                except EngineStopped as e:
+                    self._json_stopped(e)
                 except EngineDied as e:                      # #2497: a program that cannot start (or died at READY)
                     self._json(503, {"error": {"type": "server_error", "message": died_note(e)}})
                 except EngineStuck as e:                     # is a 503 with the reason, as on the request routes,
@@ -8827,6 +9008,8 @@ def make_handler(svc: Service):
                 body = {"error": {"type": "invalid_request_error",
                                   "message": f"the request is malformed ({type(e).__name__}: {e})"}}
                 self._json(400, responses_error_body(body["error"]["message"]) if path == "/v1/responses" else body)
+            except EngineStopped as e:
+                self._json_stopped(e)
             except EngineDied as e:                          # before the answer started (not streamed)
                 self._json(503, {"error": {"type": "server_error", "message": died_note(e)}})
             except EngineStuck as e:                         # an unload or restart that could not end the engine
@@ -8956,6 +9139,12 @@ def make_handler(svc: Service):
             if not complete:
                 self._json(400, {"error": {"message": "incomplete control request body"}})
             return complete
+
+        def _json_stopped(self, e: EngineStopped) -> None:
+            error = {"type": "server_error", "code": e.code, "message": str(e)}
+            self._json(e.STATUS, responses_error_body(str(e), "server_error", code=e.code)
+                       if self.path.split("?")[0].rstrip("/") == "/v1/responses" else {"error": error},
+                       headers={"x-should-retry": "false"})
 
         def _own_page(self, what) -> bool:
             """Only JSON (a form or a "simple" cross-site request can't send it without a CORS preflight, which this
@@ -9251,7 +9440,7 @@ def make_handler(svc: Service):
                 svc.note_client_disconnect(cancel)           # client went away: stop the engine
                 chunks.close()
             except EngineDied as e:                          # mid-stream: say so, then end the stream properly
-                self._chat_failed(died_note(e))
+                self._chat_failed(died_note(e), code=e.code)
             except QueueWaitExpired as e:
                 self._chat_failed(str(e), "rate_limit_error", "queue_wait_timeout")
             except StructuredOutputError as e:
@@ -9317,6 +9506,8 @@ def make_handler(svc: Service):
                 return self._json(e.status, e.body())
             except ModelBusy as e:
                 return self._json(409, responses_error_body(str(e), "server_error", code="model_busy"))
+            except EngineStopped:
+                raise
             except (GpuBusy, EngineStarting, EngineStuck, EngineDied) as e:
                 ra = getattr(e, "retry_after", None)         # #1997: as chat and messages (only GpuBusy carries one)
                 return self._json(503, responses_error_body(str(e), "server_error", code="server_error"),
@@ -9364,6 +9555,8 @@ def make_handler(svc: Service):
                 except ServerStopping as e:                  # as a request refused while draining
                     return self._json(503, responses_error_body(str(e), "server_error", code="server_draining"),
                                       retry_after=1)
+                except EngineStopped:
+                    raise
                 except EngineDied as e:
                     return self._json(503, responses_error_body(died_note(e), "server_error",
                                                                 code="server_error"))

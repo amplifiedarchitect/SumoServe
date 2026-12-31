@@ -12,6 +12,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .st-header { position: relative; z-index: 2; flex: none; }
 .st-header .st-tabs { margin-left: var(--st-s-4); }
 #unload-btn { flex: none; height: 32px; padding: 0 12px; min-width: 7.75rem; }
+#halt-btn { flex: none; height: 32px; padding: 0 12px; }
 .st-header--clip #pill-text { display: none; }
 
 /* ---------------------------------------------------------------- chat */
@@ -216,6 +217,11 @@ main { flex: 1; min-height: 0; display: flex; }
 /* The name in the header is a link to the project (#5510); it keeps the look of the name. Focus uses the global ring. */
 a.st-header__brand { color: inherit; text-decoration: none; }
 a.st-header__brand:hover { color: var(--st-accent-text); text-decoration: none; }
+/* No room for both: Stop stands in the place of Load / Unload while something runs, and nothing else moves. */
+@media (max-width: 1199px) {
+  #halt-btn { min-width: 7.75rem; }
+  .st-header:not(.st-header--active) #halt-btn, .st-header--active #unload-btn { display: none; }
+}
 /* The tab strip keeps a width it can scroll. The pill's text hides only when the header row overflows (fitHeader in app.js).
    Load / Unload (PR #3550) sits in the row: 9rem of tabs plus its 7.75rem fit from 458px; below that the tighter floors keep
    it and the theme button in the viewport. */
@@ -228,6 +234,7 @@ a.st-header__brand:hover { color: var(--st-accent-text); text-decoration: none; 
 }
 @media (max-width: 457px) {
   #unload-btn { min-width: 0; padding: 0 8px; }
+  #halt-btn { min-width: 50px; padding: 0 8px; }
   .st-header .st-tabs { min-width: 5.5rem; }
 }
 /* the name plus "Unloading…" still overflows at 374px in Firefox 158 */

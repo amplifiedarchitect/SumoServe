@@ -6,7 +6,8 @@ Minimum (the engine runs on small cards by keeping fewer experts on the card; it
 an NVIDIA card with 6 GB, 16 GB of RAM, and room on the disk for the model and the files prepared from it. RTX 20 or
 newer runs the engine in engine\\ (CUDA 13); a GTX 10-series (Pascal) or Volta card runs the one in engine-cuda12\\
 (CUDA 12.9, the engine's SUMOSERVE_EXPERIMENTAL_SM60 build: CUDA 13 cannot run those cards). An Intel Arc B-series card runs
-the one in engine-intel\\ (SYCL, a beta), in a PC whose NVIDIA card, if it has one, cannot run SumoServe.
+the one in engine-intel\\ (SYCL, a beta) and an AMD Radeon RX 6000, 7000 or 9000 card the one in engine-amd\\ (HIP, a beta),
+in a PC whose NVIDIA card, if it has one, cannot run SumoServe.
 Without engine-cuda12\\ the floor is RTX 20. A PC below it gets the message: "Your PC does not
 meet the minimum requirements for SumoServe. Reason: ..." with the reasons filled in. A Mac has its own rules: mac_hardware.py.
 """
@@ -34,6 +35,14 @@ ARC = {0xE20B: ("Intel Arc B580", 12), 0xE20C: ("Intel Arc B570", 10), 0xE211: (
        0xE221: ("Intel Arc Pro B60", 24), 0xE222: ("Intel Arc Pro B65", 32), 0xE223: ("Intel Arc Pro B70", 32)}
 ARC_A = {*range(0x5690, 0x56C2)}                                # the A-series
 ARC_DRIVER_URL = "https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html"
+# AMD's cards by PCI number: name, architecture. The AMD engine has code for these architectures only
+RADEON = {0x73BF: ("AMD Radeon RX 6800 / 6900 XT", "gfx1030"), 0x73AF: ("AMD Radeon RX 6900 XT", "gfx1030"), 0x73A5: ("AMD Radeon RX 6950 XT", "gfx1030"),
+          0x73DF: ("AMD Radeon RX 6700 XT / 6750 XT", "gfx1031"), 0x73FF: ("AMD Radeon RX 6600", "gfx1032"), 0x73EF: ("AMD Radeon RX 6650 XT", "gfx1032"),
+          0x744C: ("AMD Radeon RX 7900", "gfx1100"), 0x7448: ("AMD Radeon Pro W7900", "gfx1100"), 0x745E: ("AMD Radeon Pro W7800", "gfx1100"),
+          0x747E: ("AMD Radeon RX 7700 XT / 7800 XT", "gfx1101"), 0x7480: ("AMD Radeon RX 7600", "gfx1102"),
+          0x7550: ("AMD Radeon RX 9070", "gfx1201"), 0x7551: ("AMD Radeon AI PRO R9700", "gfx1201"), 0x7590: ("AMD Radeon RX 9060 XT", "gfx1200")}
+RADEON_DRIVER_URL = "https://www.amd.com/en/support/download/drivers.html"
+OTHERS = {"intel": "sycl", "amd": "hip"}         # maker -> its engine; NVIDIA's cards carry no maker
 ENGINE_BASE_GIB = 10.0       # RAM the engine takes besides the context cache (PLE pages, pinned staging, vision, server)
 
 
@@ -122,8 +131,8 @@ def pci_cards(maker: str = "10DE") -> list[int]:
     return out
 
 
-def _windows_drivers() -> dict:
-    """Intel's cards as their Windows driver wrote them down: device number -> GB of its memory."""
+def _windows_drivers(maker: str = "8086") -> dict:
+    """A maker's cards as its Windows driver wrote them down: device number -> (GB of its memory, its name)."""
     import winreg
     out, at = {}, r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
     try:
@@ -133,10 +142,11 @@ def _windows_drivers() -> dict:
     for i in range(winreg.QueryInfoKey(folder)[0]):
         try:
             with winreg.OpenKey(folder, winreg.EnumKey(folder, i)) as key:
-                found = re.search(r"VEN_8086&DEV_([0-9A-F]{4})", winreg.QueryValueEx(key, "MatchingDeviceId")[0].upper())
+                found = re.search(rf"VEN_{maker}&DEV_([0-9A-F]{{4}})", winreg.QueryValueEx(key, "MatchingDeviceId")[0].upper())
                 if found:
                     size = winreg.QueryValueEx(key, "HardwareInformation.qwMemorySize")[0]
-                    out[int(found[1], 16)] = round((int.from_bytes(size, "little") if isinstance(size, bytes) else size) / GIB, 1)
+                    gib = round((int.from_bytes(size, "little") if isinstance(size, bytes) else size) / GIB, 1)
+                    out[int(found[1], 16)] = gib, str(winreg.QueryValueEx(key, "DriverDesc")[0])
         except OSError:
             continue
     return out
@@ -156,7 +166,7 @@ def arc_cards(pci: list[int] | None = None) -> list[dict]:
     drivers = _windows_drivers() if os.name == "nt" else None
     if drivers is None and not _arc_driven():
         return []
-    cards = [(ARC[d][0], (drivers or {}).get(d) or float(ARC[d][1])) for d in here if drivers is None or d in drivers]
+    cards = [(ARC[d][0], (drivers or {}).get(d, (0, ""))[0] or float(ARC[d][1])) for d in here if drivers is None or d in drivers]
     return [{"index": i, "name": name, "vram_gib": gib, "vram_free_gib": None, "cc": [0, 0], "maker": "intel"} for i, (name, gib) in enumerate(cards)]
 
 
@@ -174,6 +184,42 @@ def arc_help(seen: list, pci: list[int]) -> str:
     return ""
 
 
+def _radeon_memory() -> dict:
+    """Linux: the cards AMD's kernel driver runs and this user may use for computing: device number -> (GB of its memory, "")."""
+    if not os.access("/dev/kfd", os.R_OK | os.W_OK):
+        return {}
+    out = {}
+    for d in Path("/sys/bus/pci/devices").glob("*"):
+        try:
+            if (d / "vendor").read_text().strip() == "0x1002":
+                out[int((d / "device").read_text(), 16)] = round(int((d / "mem_info_vram_total").read_text()) / GIB, 1), ""
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def radeon_cards(pci: list[int] | None = None) -> list[dict]:
+    """The AMD cards the AMD engine has code for and AMD's driver runs, in the shape of gpus()."""
+    here = [d for d in (pci_cards("1002") if pci is None else pci) if d in RADEON]
+    if not here:
+        return []
+    drivers = _windows_drivers("1002") if os.name == "nt" else _radeon_memory()
+    return [{"index": i, "name": drivers[d][1] or RADEON[d][0], "vram_gib": drivers[d][0], "vram_free_gib": None, "cc": [0, 0], "maker": "amd",
+             "arch": RADEON[d][1]} for i, d in enumerate(d for d in here if d in drivers)]
+
+
+def radeon_help(seen: list, pci: list[int]) -> str:
+    """What an AMD card in this PC needs before SumoServe can use it."""
+    here = [d for d in pci if d in RADEON]
+    if len(here) <= len(seen):
+        return ""
+    name = RADEON[here[0]][0]
+    if os.name == "nt":
+        return f"This PC has an {name}, but AMD's driver does not run it. Install AMD's driver: {RADEON_DRIVER_URL}, then restart the PC."
+    return (f"This PC has an {name}, but this user may not use it for computing. Run: sudo usermod -aG render,video $USER, "
+            "then restart the PC.")
+
+
 def driver_help(seen: list, pci: list[int]) -> str:
     """What to install when an older card is in the PC and NVIDIA's driver does not run it: driver 580 is the last one for it."""
     old = [d for d in pci if d in range(0x1B00, 0x1E00)]           # GTX 10 series and its Tesla cards, V100
@@ -189,9 +235,10 @@ def driver_help(seen: list, pci: list[int]) -> str:
 
 
 def survey(data_path=None) -> dict:
-    seen, intel = gpus(), pci_cards("8086")
-    arcs = arc_cards(intel)
-    return {"gpus": seen + arcs, "ram": ram(), "driver_help": driver_help(seen, pci_cards()) or ("" if card({"gpus": seen}) else arc_help(arcs, intel)),
+    seen, intel, amd = gpus(), pci_cards("8086"), pci_cards("1002")
+    arcs, radeons = arc_cards(intel), radeon_cards(amd)
+    others = "" if card({"gpus": seen}) else radeon_help(radeons, amd) or arc_help(arcs, intel)
+    return {"gpus": seen + radeons + arcs, "ram": ram(), "driver_help": driver_help(seen, pci_cards()) or others,
             "disk_free_gib": disk_free_gib(data_path) if data_path else None}
 
 
@@ -204,28 +251,29 @@ def min_cc() -> tuple:
     return OLD_CC if _old_engine() else NEW_CC
 
 
-def is_intel(gpu: dict) -> bool:
-    return gpu.get("maker") == "intel"
+def maker(gpu: dict | None) -> str:
+    """"intel", "amd", or "" for an NVIDIA card."""
+    return (gpu or {}).get("maker") or ""
 
 
 def usable(hw: dict) -> list[dict]:
     """The cards SumoServe can run on, with the engines installed."""
     from . import paths
-    floor, intel = min_cc(), paths.ENGINE_INTEL_EXE.is_file()
-    return [g for g in hw.get("gpus") or [] if (intel if is_intel(g) else tuple(g["cc"]) >= floor)]
+    floor, here = min_cc(), {"intel": paths.ENGINE_INTEL_EXE.is_file(), "amd": paths.ENGINE_AMD_EXE.is_file()}
+    return [g for g in hw.get("gpus") or [] if (here[maker(g)] if maker(g) else tuple(g["cc"]) >= floor)]
 
 
 def card(hw: dict) -> dict | None:
     """The card the model runs on: one engine runs either the newer cards or the older ones. The newer one, unless it is too small and
-    the older one is not, or the older one is a V100 with more memory and the newer one has less than 16 GB. An Intel card runs it when
-    no NVIDIA card can."""
+    the older one is not, or the older one is a V100 with more memory and the newer one has less than 16 GB. An AMD or Intel
+    card runs it when no NVIDIA card can, the one with more memory."""
     def best(cards):
         return max(cards, key=lambda g: (round(g["vram_gib"]), g["cc"]), default=None)
     cards, floor = usable(hw), MIN_VRAM_GIB - 0.3
-    intel = best([g for g in cards if is_intel(g)])
-    cards = [g for g in cards if not is_intel(g)]
-    if intel and not any(g["vram_gib"] >= floor for g in cards):
-        return intel
+    other = best([g for g in cards if maker(g)])
+    cards = [g for g in cards if not maker(g)]
+    if other and not any(g["vram_gib"] >= floor for g in cards):
+        return other
     new, old = best([g for g in cards if tuple(g["cc"]) >= NEW_CC]), best([g for g in cards if tuple(g["cc"]) < NEW_CC])
     if not (new and old):
         return new or old
@@ -236,22 +284,23 @@ def card(hw: dict) -> dict | None:
 
 
 def engine_for(hw: dict) -> str:
-    """"cuda13" (engine\\) for an RTX 20 or newer card, "cuda12" (engine-cuda12\\) for an older one, "sycl" (engine-intel\\) for an Intel one."""
+    """"cuda13" (engine\\) for an RTX 20 or newer card, "cuda12" (engine-cuda12\\) for an older one, "sycl" (engine-intel\\) for
+    an Intel one, "hip" (engine-amd\\) for an AMD one."""
     c = card(hw)
-    if c and is_intel(c):
-        return "sycl"
+    if maker(c):
+        return OTHERS[maker(c)]
     return "cuda12" if c and tuple(c["cc"]) < NEW_CC else "cuda13"
 
 
 def one_kind(hw: dict, gpu: str = "") -> tuple[dict, str]:
     """The hardware with only the cards the engine can use, and the card's number for it. "gpu" is the person's own choice."""
     c = card(hw)
-    cards = [g for g in hw.get("gpus") or [] if is_intel(g) == bool(c and is_intel(c))]
+    cards = [g for g in hw.get("gpus") or [] if maker(g) == maker(c)]
     hw = {**hw, "gpus": cards}
     if gpu:
         mine = [g for g in cards if str(g.get("index")) in [x.strip() for x in str(gpu).split(",")]]
         return ({**hw, "gpus": mine} if mine else hw), gpu
-    if not c or is_intel(c) or len({tuple(g["cc"]) >= NEW_CC for g in cards}) < 2:
+    if not c or maker(c) or len({tuple(g["cc"]) >= NEW_CC for g in cards}) < 2:
         return hw, ""
     return {**hw, "gpus": [c]}, str(c.get("index", 0))
 
@@ -262,11 +311,14 @@ def problems(hw: dict) -> list[str]:
     cards, best = usable(hw), card(hw)
     oldest = "GTX 10" if _old_engine() else "RTX 20"
     if not hw.get("gpus"):
-        out.append(f"no NVIDIA graphics card found (SumoServe needs an NVIDIA {oldest}-series or newer, or an Intel Arc B-series card)")
+        out.append(f"no NVIDIA graphics card found (SumoServe needs an NVIDIA {oldest}-series or newer, an AMD Radeon RX 6000, "
+                   "7000 or 9000, or an Intel Arc B-series card)")
     elif not cards:
-        g = max(hw["gpus"], key=lambda g: (is_intel(g), g["cc"]))
-        out.append(f"the engine for this graphics card ({g['name']}) is not installed (run SumoServe's setup again)"
-                   if is_intel(g) or tuple(g["cc"]) >= OLD_CC and not _old_engine() else
+        g = max(hw["gpus"], key=lambda g: (bool(maker(g)), g["cc"]))
+        get = "run: sudo apt update && sudo apt install sumoserve-radeon, then open SumoServe again" if maker(g) == "amd" and os.name != "nt" \
+            else "run SumoServe's setup again"
+        out.append(f"the engine for this graphics card ({g['name']}) is not installed ({get})"
+                   if maker(g) or tuple(g["cc"]) >= OLD_CC and not _old_engine() else
                    f"the graphics card ({g['name']}) is older than the {oldest} series")
     elif best["vram_gib"] < MIN_VRAM_GIB - 0.3:
         out.append(f"not enough graphics memory (VRAM): {best['vram_gib']:g} GB found, "

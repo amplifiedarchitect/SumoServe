@@ -32,6 +32,14 @@ class WebLoadUnloadMarkup(unittest.TestCase):
         self.assertIn('$("unload-btn").onclick', self.js)
         self.assertIn('fetch(loadingNow ? "load" : "unload", {method: "POST", headers: headers(true), body: "{}"})', self.js)
 
+    def test_stop_sits_beside_unload_and_asks_nothing(self):
+        self.assertLess(self.html.index('id="pill"'), self.html.index('id="halt-btn"'))
+        self.assertLess(self.html.index('id="halt-btn"'), self.html.index('id="unload-btn"'))
+        handler = self.js.split('$("halt-btn").onclick')[1].split('$("unload-btn").onclick')[0]
+        self.assertIn('fetch("stop", {method: "POST", headers: headers(true), body: "{}"})', handler)
+        self.assertNotIn("askConfirm", handler)
+        self.assertIn(".st-header--active #unload-btn { display: none; }", self.css)
+
     def test_unload_asks_first_and_never_interrupts_a_turn(self):
         self.assertIn("askConfirm(tr(\"model.confirmUnload\"", self.js)
         self.assertIn("turnBlocksUnload(live)", self.js)

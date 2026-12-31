@@ -304,8 +304,8 @@ class Host:
                     if open_when_ready and vals.get("open_page_on_start", True):
                         self.open_page()
                         open_when_ready = False
-                elif self.phase == "loading" and h.get("loaded"):
-                    loaded_once = True
+                elif self.phase == "loading" and (h.get("loaded") or h.get("stopped")):
+                    loaded_once = bool(h.get("loaded"))
                     self.set_phase("ready")
                 elif self.phase == "ready":
                     self.write_state()

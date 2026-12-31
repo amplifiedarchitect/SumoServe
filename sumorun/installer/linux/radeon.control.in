@@ -1,0 +1,12 @@
+Package: sumoserve-radeon
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Amplified Architect
+Installed-Size: @SIZE@
+Depends: sumoserve (= @VERSION@)
+Section: utils
+Priority: optional
+Homepage: https://amplifiedarchitect.com/sumo/serve/
+Description: SumoServe's engine for AMD Radeon cards (beta)
+ For a Radeon RX 6000, 7000 or 9000 card with 8 GB or more, with the kernel's
+ own amdgpu driver. SumoServe finds it by itself.

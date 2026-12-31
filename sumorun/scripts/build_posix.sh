@@ -3,7 +3,7 @@
 #
 #   sumorun/scripts/build_posix.sh mac-arm64|mac-x64|linux-x64 [step ...]
 #
-# steps: runtime launcher engine stage, and intel and pack on Linux (default: all; an x64 Mac has no engine of its own). JOBS (2) compilers run at once.
+# steps: runtime launcher engine stage, and intel, amd and pack on Linux (default: all; an x64 Mac has no engine of its own). JOBS (2) compilers run at once.
 #   Mac    needs Xcode's command line tools, uv, cmake and ninja on PATH, and Apple's metal-cpp headers in METAL_CPP_DIR.
 #          sign_mac.sh signs the app and makes the disk image.
 #   Linux  runs inside linux_root.sh, which brings all it needs. pack makes the .deb.
@@ -14,7 +14,7 @@ case $target in
   mac-arm64) arch=arm64 python=aarch64-apple-darwin release=macos-aarch64-none ;;
   mac-x64) arch=x86_64 python=x86_64-apple-darwin release=macos-x86_64-none ;;
   linux-x64) arch=x86_64 python=x86_64-manylinux_2_34 release=linux-x86_64-gnu ;;
-  *) echo "usage: $0 mac-arm64|mac-x64|linux-x64 [runtime launcher engine intel stage pack]" >&2; exit 2 ;;
+  *) echo "usage: $0 mac-arm64|mac-x64|linux-x64 [runtime launcher engine intel amd stage pack]" >&2; exit 2 ;;
 esac
 system=${target%-*} out=$PWD/build/$target version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' sumorun/app/sumorun/__init__.py)
 export MACOSX_DEPLOYMENT_TARGET=15.0
@@ -147,6 +147,34 @@ stage() {
   "$tools/bin/python" sumorun/scripts/stage_posix.py --system "$system" --build "$out"
 }
 
+amd() {   # Qwen4 on AMD Radeon RX 6000, 7000 and 9000 cards, as engine_build.bat's amd
+  local rocm=${ROCM:?} to=$out/engine-amd cards="gfx1200;gfx1201;gfx1100;gfx1101;gfx1102;gfx1030;gfx1031;gfx1032" card from major minor patch
+  local dev=$rocm/_rocm_sdk_devel libs=$rocm/_rocm_sdk_libraries core=$rocm/_rocm_sdk_core
+  export HIP_PLATFORM=amd HIP_COMPILER=clang HIP_RUNTIME=rocclr ROCM_PATH=$dev HIP_PATH=$dev
+  compile engine-amd "$out/qwen4-amd" "sumoserve sumoserve-device" -DSUMOSERVE_ENABLE_HIP=ON -DSUMOSERVE_ENABLE_CUDA=OFF -DSUMOSERVE_BUILD_TESTS=OFF \
+    -DSUMOSERVE_BUILD_SPLIT=OFF -DSUMOSERVE_NATIVE_EXPERTS=ON -DSUMOSERVE_PORTABLE=ON -DSUMOSERVE_GEOMETRY=q4_lite "-DCMAKE_HIP_ARCHITECTURES=$cards" \
+    -DCMAKE_HIP_COMPILER="$dev/lib/llvm/bin/clang++" -DCMAKE_HIP_COMPILER_ROCM_ROOT="$dev" "-DCMAKE_PREFIX_PATH=$dev;$libs;$dev/lib/rocm_sysdeps" \
+    "-DCMAKE_HIP_FLAGS=--rocm-path=$dev --rocm-device-lib-path=$dev/lib/llvm/amdgcn/bitcode" \
+    "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,'\$ORIGIN' -Wl,--enable-new-dtags"
+  rm -rf "$to"
+  mkdir -p "$to/kpack"
+  cp "$out/qwen4-amd/sumoserve" "$to/sumoserve-engine"
+  cp "$out/qwen4-amd/sumoserve-device" "$to/"
+  strip "$to/sumoserve-engine" "$to/sumoserve-device"
+  python3 tools/packaging/collect_libs.py --binary "$to/sumoserve-engine" --out "$to" --search "$libs/lib" --search "$dev/lib" --search "$core/lib" \
+    --search "$core/lib/llvm/lib" --search "$core/lib/llvm/lib/x86_64-unknown-linux-gnu" --search "$dev/lib/rocm_sysdeps/lib" \
+    --also 'libamd_comgr.so*' --also 'libhiprtc*.so*' --data "$libs/lib/rocblas/library=rocblas/library" \
+    --data "$libs/lib/hipblaslt/library=hipblaslt/library" --data-arch "${cards//;/,}"
+  read -r major minor patch < <(sed -n 's/.*VERSION_\(MAJOR\|MINOR\|PATCH\) *\([0-9]*\).*/\2/p' "$dev/include/hipblaslt/hipblaslt-version.h" | xargs)
+  mkdir -p "$to/tuning"
+  for card in ${cards//;/ }; do
+    cp "$libs/.kpack/blas_lib_$card.kpack" "$to/kpack/"
+    from=terminal/tools/hip/$card-hipblaslt-$((major * 100000 + minor * 100 + patch)).txt       # the fastest kernels measured on a card
+    [[ ! -f $from ]] || cp "$from" "$to/tuning/"
+  done
+  cp terminal/data/qwen4_strp_ranks.bin "$to/"
+}
+
 pack() {
   local package=$out/SumoServe-$version-amd64.deb root=$out/package from=sumorun/installer/linux
   rm -rf "$root"
@@ -161,6 +189,18 @@ pack() {
   install -m 755 -t "$root/DEBIAN" $from/prerm $from/postinst $from/postrm
   chmod -R u+rwX,go+rX,go-w "$root/opt"
   sed "s/@VERSION@/$version/; s/@SIZE@/$(du -sk --apparent-size "$root/opt" | cut -f1)/" $from/control.in > "$root/DEBIAN/control"
+  taskset -c "0-$((${JOBS:-2} - 1))" dpkg-deb --root-owner-group -Zxz -z6 --build "$root" "$package"
+  cp "$out/dist/manifest.json" "$package.json"
+  rm -rf "$root"
+  [[ -d $out/engine-amd ]] || return 0
+  # AMD's libraries are over 500 MB: a package of their own, which only a PC with an AMD card installs
+  package=$out/SumoServe-Radeon-$version-amd64.deb
+  mkdir -p "$root"/{DEBIAN,opt/sumoserve}
+  cp -al "$out/engine-amd" "$root/opt/sumoserve/"
+  install -D -m 644 LICENSE.md "$root/usr/share/doc/sumoserve-radeon/copyright"
+  install -D -m 644 -t "$root/usr/share/doc/sumoserve-radeon" notices/amd-rocm/*
+  chmod -R u+rwX,go+rX,go-w "$root/opt"
+  sed "s/@VERSION@/$version/g; s/@SIZE@/$(du -sk --apparent-size "$root/opt" | cut -f1)/" $from/radeon.control.in > "$root/DEBIAN/control"
   taskset -c "0-$((${JOBS:-2} - 1))" dpkg-deb --root-owner-group -Zxz -z6 --build "$root" "$package"
   cp "$out/dist/manifest.json" "$package.json"
   rm -rf "$root"

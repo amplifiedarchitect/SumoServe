@@ -8,7 +8,8 @@ BACKEND = "metal" if sys.platform == "darwin" else "cuda"
 
 def backend(hw: dict) -> str:
     """The engine's kind for the cards the app picked."""
-    return "sycl" if any(g.get("maker") == "intel" for g in hw.get("gpus") or []) else BACKEND
+    makers = {g.get("maker") for g in hw.get("gpus") or []}
+    return "sycl" if "intel" in makers else "hip" if "amd" in makers else BACKEND
 
 
 def pinned(files: dict, repo: str, revision: str) -> list:

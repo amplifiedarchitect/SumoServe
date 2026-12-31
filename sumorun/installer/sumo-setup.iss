@@ -213,15 +213,17 @@ Name: "autostart"; Description: "Start SumoServe when I sign in to Windows (in t
 ; everything stored before it
 Source: "{#SumoRunTerms}"; DestName: "sumorun-terms.txt"; Flags: dontcopy
 Source: "..\..\LICENSE.md"; DestName: "sumorun-license.txt"; Flags: dontcopy
-Source: "{#Dist}\*"; DestDir: "{#RunDir}"; Excludes: "\engine-cuda12\*,\engine-intel\*,\engine\sumoserve-engine*.exe,\engine\cublas*,__pycache__,*.pyc"; Components: run; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Dist}\*"; DestDir: "{#RunDir}"; Excludes: "\engine-cuda12\*,\engine-intel\*,\engine-amd\*,\engine\sumoserve-engine*.exe,\engine\cublas*,__pycache__,*.pyc"; Components: run; Flags: ignoreversion recursesubdirs createallsubdirs
 ; the engine: only the one this PC's card needs. RTX 20 and newer: CUDA 13 into engine\; GTX 10 series and Volta only
-; (OldCardEngine): CUDA 12 into engine-cuda12\. An Intel Arc B-series card (IntelEngine): into engine-intel\. The archive beside the setup when it is there, else the download.
+; (OldCardEngine): CUDA 12 into engine-cuda12\. An Intel Arc B-series card (IntelEngine): into engine-intel\. An AMD card (AmdEngine): into engine-amd\. The archive beside the setup when it is there, else the download.
 Source: "{src}\{#Engine13Name}"; DestDir: "{#RunDir}\engine"; ExternalSize: {#Engine13Bytes}; Hash: "{#Engine13Hash}"; Components: run; Check: NewCardEngine and not EngineHere('engine', '{#Engine13Name}') and EngineBeside('{#Engine13Name}'); Flags: external extractarchive recursesubdirs ignoreversion
 Source: "{param:EngineUrl|{#EngineUrl}}{#Engine13Name}"; DestName: "{#Engine13Name}"; DestDir: "{#RunDir}\engine"; ExternalSize: {#Engine13Bytes}; Hash: "{#Engine13Hash}"; Components: run; Check: NewCardEngine and not EngineHere('engine', '{#Engine13Name}') and not EngineBeside('{#Engine13Name}'); Flags: external download extractarchive recursesubdirs ignoreversion
 Source: "{src}\{#Engine12Name}"; DestDir: "{#RunDir}\engine-cuda12"; ExternalSize: {#Engine12Bytes}; Hash: "{#Engine12Hash}"; Components: run; Check: OldCardEngine and not EngineHere('engine-cuda12', '{#Engine12Name}') and EngineBeside('{#Engine12Name}'); Flags: external extractarchive recursesubdirs ignoreversion
 Source: "{param:EngineUrl|{#EngineUrl}}{#Engine12Name}"; DestName: "{#Engine12Name}"; DestDir: "{#RunDir}\engine-cuda12"; ExternalSize: {#Engine12Bytes}; Hash: "{#Engine12Hash}"; Components: run; Check: OldCardEngine and not EngineHere('engine-cuda12', '{#Engine12Name}') and not EngineBeside('{#Engine12Name}'); Flags: external download extractarchive recursesubdirs ignoreversion
 Source: "{src}\{#EngineIntelName}"; DestDir: "{#RunDir}\engine-intel"; ExternalSize: {#EngineIntelBytes}; Hash: "{#EngineIntelHash}"; Components: run; Check: IntelEngine and not EngineHere('engine-intel', '{#EngineIntelName}') and EngineBeside('{#EngineIntelName}'); Flags: external extractarchive recursesubdirs ignoreversion
 Source: "{param:EngineUrl|{#EngineUrl}}{#EngineIntelName}"; DestName: "{#EngineIntelName}"; DestDir: "{#RunDir}\engine-intel"; ExternalSize: {#EngineIntelBytes}; Hash: "{#EngineIntelHash}"; Components: run; Check: IntelEngine and not EngineHere('engine-intel', '{#EngineIntelName}') and not EngineBeside('{#EngineIntelName}'); Flags: external download extractarchive recursesubdirs ignoreversion
+Source: "{src}\{#EngineAmdName}"; DestDir: "{#RunDir}\engine-amd"; ExternalSize: {#EngineAmdBytes}; Hash: "{#EngineAmdHash}"; Components: run; Check: AmdEngine and not EngineHere('engine-amd', '{#EngineAmdName}') and EngineBeside('{#EngineAmdName}'); Flags: external extractarchive recursesubdirs ignoreversion
+Source: "{param:EngineUrl|{#EngineUrl}}{#EngineAmdName}"; DestName: "{#EngineAmdName}"; DestDir: "{#RunDir}\engine-amd"; ExternalSize: {#EngineAmdBytes}; Hash: "{#EngineAmdHash}"; Components: run; Check: AmdEngine and not EngineHere('engine-amd', '{#EngineAmdName}') and not EngineBeside('{#EngineAmdName}'); Flags: external download extractarchive recursesubdirs ignoreversion
 Source: "{#SumoRunTerms}"; DestDir: "{#RunDir}"; DestName: "SumoServe Terms of Use.txt"; Components: run; Flags: ignoreversion
 #ifdef SumoBrowserDir
 ; Sumo's own installer, already compressed; run by InstallSumo
@@ -263,6 +265,7 @@ Type: filesandordirs; Name: "{#RunDir}\runtime"
 Type: filesandordirs; Name: "{#RunDir}\engine"
 Type: filesandordirs; Name: "{#RunDir}\engine-cuda12"
 Type: filesandordirs; Name: "{#RunDir}\engine-intel"
+Type: filesandordirs; Name: "{#RunDir}\engine-amd"
 Type: dirifempty; Name: "{#RunDir}"
 Type: dirifempty; Name: "{app}"
 
@@ -282,6 +285,7 @@ var
 function OldCardEngine(): Boolean; forward;
 function NewCardEngine(): Boolean; forward;
 function IntelEngine(): Boolean; forward;
+function AmdEngine(): Boolean; forward;
 
 { /UPDATE=1: started by the installed SumoServe (updates.py), silent. The person's icons and sign-in start stay as they
   are, an engine this PC already has is not fetched again, and SumoServe starts again at the end, also when the setup
@@ -503,6 +507,7 @@ begin
     if NewCardEngine then NoteEngine('engine', '{#Engine13Name}');
     if OldCardEngine then NoteEngine('engine-cuda12', '{#Engine12Name}');
     if IntelEngine then NoteEngine('engine-intel', '{#EngineIntelName}');
+    if AmdEngine then NoteEngine('engine-amd', '{#EngineAmdName}');
   end;
 #ifdef SumoBrowserDir
   if (CurStep = ssPostInstall) and WizardIsComponentSelected('browser') then
@@ -517,13 +522,13 @@ begin
 #endif
 end;
 
-{ The model page. Its list comes from the app's (models.iss); a card SumoServe's older engine or Intel's runs gets the models that
+{ The model page. Its list comes from the app's (models.iss); a card SumoServe's older engine, Intel's or AMD's runs gets the models that
   engine has. The sizes are tenths of a GB. }
 function OldCardUsed(): Boolean; forward;
 
-procedure AddModel(Id, Title, About, FirstFile: String; Download, Prepared: Integer; OldCard, Intel: Boolean);
+procedure AddModel(Id, Title, About, FirstFile: String; Download, Prepared: Integer; OldCard, Intel, Amd: Boolean);
 begin
-  if (OldCardUsed and not OldCard) or (IntelEngine and not Intel) then
+  if (OldCardUsed and not OldCard) or (IntelEngine and not Intel) or (AmdEngine and not Amd) then
     exit;
   ModelBox.Items.Add(Title);
   ModelIds.Add(Id);
@@ -790,15 +795,15 @@ end;
   (compute capability 6.0 to 7.4). Next to an RTX 20 or newer card that is so when the newer card is too small, or has less
   than 16 GB and less than the V100 (the app's own rule: hardware.card). nvidia-smi comes with the driver (System32).
   /OldCardEngine=yes installs it on any PC (tests). The CUDA 13 engine is installed unless the cards are older only
-  (NewCardEngine), so the test switch adds the old engine and never takes the new one away. The Intel engine (IntelEngine) is
-  installed alone, when an Intel Arc B-series card is here and no NVIDIA card can run SumoServe. }
+  (NewCardEngine), so the test switch adds the old engine and never takes the new one away. The Intel engine (IntelEngine) and
+  the AMD one (AmdEngine) are installed when their card is here and no NVIDIA card can run SumoServe; the app picks between them. }
 function CM_Get_Device_ID_List_Size(var Len: Cardinal; Filter: String; Flags: Cardinal): Cardinal;
   external 'CM_Get_Device_ID_List_SizeW@cfgmgr32.dll stdcall';
 function CM_Get_Device_ID_List(Filter, Buffer: String; Len, Flags: Cardinal): Cardinal;
   external 'CM_Get_Device_ID_ListW@cfgmgr32.dll stdcall';
 
 var
-  OldCardChecked, OldCardResult, OldOnly, OldUsed, IntelUsed: Boolean;
+  OldCardChecked, OldCardResult, OldOnly, OldUsed, IntelUsed, AmdUsed: Boolean;
 
 { The cards Windows lists: a V100 is there when the driver does not run it }
 function PciCards(): String;
@@ -821,14 +826,25 @@ begin
             (Pos('VEN_8086&DEV_E223', Pci) > 0);
 end;
 
+{ An AMD card the engine has code for (hardware.RADEON) }
+function HasRadeon(Pci: String): Boolean;
+begin
+  Result := (Pos('VEN_1002&DEV_73BF', Pci) > 0) or (Pos('VEN_1002&DEV_73AF', Pci) > 0) or (Pos('VEN_1002&DEV_73A5', Pci) > 0) or
+            (Pos('VEN_1002&DEV_73DF', Pci) > 0) or (Pos('VEN_1002&DEV_73FF', Pci) > 0) or (Pos('VEN_1002&DEV_73EF', Pci) > 0) or
+            (Pos('VEN_1002&DEV_744C', Pci) > 0) or (Pos('VEN_1002&DEV_7448', Pci) > 0) or (Pos('VEN_1002&DEV_745E', Pci) > 0) or
+            (Pos('VEN_1002&DEV_747E', Pci) > 0) or (Pos('VEN_1002&DEV_7480', Pci) > 0) or (Pos('VEN_1002&DEV_7550', Pci) > 0) or
+            (Pos('VEN_1002&DEV_7551', Pci) > 0) or (Pos('VEN_1002&DEV_7590', Pci) > 0);
+end;
+
 { Lines: compute capability and memory in MB, one card each }
 procedure ReadCards(Lines: TArrayOfString; Pci: String);
 var
   Line, Mark: String;
   I, P, Cc, Mb, Id, NewMb, OldMb, VoltaMb: Integer;
-  HasNew, HasOld, Arc: Boolean;
+  HasNew, HasOld, Arc, Radeon: Boolean;
 begin
   Arc := HasArc(Pci);
+  Radeon := HasRadeon(Pci);
   HasNew := False;
   HasOld := False;
   NewMb := 0;
@@ -869,7 +885,8 @@ begin
   OldOnly := HasOld and not HasNew;
   OldUsed := OldOnly or (HasOld and (((NewMb < 5836) and (OldMb >= 5836)) or ((NewMb < 15872) and (VoltaMb > NewMb + 1024))));
   IntelUsed := Arc and (NewMb < 5836) and (OldMb < 5836);
-  if IntelUsed then begin
+  AmdUsed := Radeon and (NewMb < 5836) and (OldMb < 5836);
+  if IntelUsed or AmdUsed then begin
     OldOnly := False;
     OldUsed := False;
   end;
@@ -897,7 +914,7 @@ begin
 #endif
     OldCardResult := OldUsed or (CompareText(ExpandConstant('{param:OldCardEngine|no}'), 'yes') = 0);
     Log('SumoServe: older-card engine ' + IntToStr(Ord(OldCardResult)) + ' (older cards only ' + IntToStr(Ord(OldOnly)) +
-        ', older card used ' + IntToStr(Ord(OldUsed)) + '), Intel engine ' + IntToStr(Ord(IntelUsed)));
+        ', older card used ' + IntToStr(Ord(OldUsed)) + '), Intel engine ' + IntToStr(Ord(IntelUsed)) + ', AMD engine ' + IntToStr(Ord(AmdUsed)));
   end;
   Result := OldCardResult;
 end;
@@ -920,9 +937,15 @@ begin
   Result := IntelUsed;
 end;
 
+function AmdEngine(): Boolean;
+begin
+  OldCardEngine();
+  Result := AmdUsed;
+end;
+
 function NewCardEngine(): Boolean;
 begin
-  Result := not OldCardOnly() and not IntelUsed;
+  Result := not OldCardOnly() and not IntelUsed and not AmdUsed;
 end;
 
 { The engine archive beside the setup (copied with it, or no network): installed from there, the same SHA-256 check }

@@ -34,6 +34,7 @@ set "FAMILIES="
 set "FAMTARGETS="
 set "FAMFLAGS=-DSUMOSERVE_BUILD_HY4_FLASH=ON -DSUMOSERVE_BUILD_HY4=ON -DSUMOSERVE_BUILD_LING32=ON -DLING32_CUDA=ON -DLING32_VENDORED_ZSTD=ON"
 if /i "%2"=="intel" goto :intel
+if /i "%2"=="amd" goto :amd
 if /i "%2"=="fn12" (
   set "ENG=engine-fn-cuda12"
   set "CUDA=D:\sumo-serve-tools\cuda12"
@@ -126,7 +127,7 @@ if /i "%1"=="parity" (
   if "!FAIL!"=="1" exit /b 1
   exit /b 0
 )
-echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc^|gl^|gl12^|intel]
+echo usage: engine_build.bat configure^|build^|vision^|parity [cuda12^|fn^|nc^|gl^|gl12^|intel^|amd]
 exit /b 2
 
 :intel
@@ -155,6 +156,41 @@ if /i "%1"=="build" (
   exit /b 0
 )
 echo usage: engine_build.bat configure^|build intel
+exit /b 2
+
+:amd
+rem Qwen4 on AMD Radeon RX 6000, 7000 and 9000 cards: engine-amd, with AMD's own compiler from the ROCm wheels in
+rem D:\sumo-serve-tools\rocm-win (rocm-sdk, nothing installed in Windows). CMake takes no cl.exe beside Clang for HIP, so AMD's
+rem clang compiles the host code too, with Microsoft's headers and linker.
+set "ENG=engine-amd"
+for /f "delims=" %%R in ('D:\sumo-serve-tools\rocm-win\Scripts\rocm-sdk.exe path --root') do set "ROCM=%%R"
+if not exist "%ROCM%\lib\llvm\bin\clang++.exe" (echo AMD's compiler is not in D:\sumo-serve-tools\rocm-win & exit /b 9)
+set "ROCMF=%ROCM:\=/%"
+call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44 >nul || exit /b 9
+set "HIP_PLATFORM=amd"
+set "HIP_PATH=%ROCM%"
+set "ROCM_PATH=%ROCM%"
+set "PATH=%ROCM%\bin;%ROCM%\lib\llvm\bin;%PATH%"
+if /i "%1"=="configure" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine-amd"
+  cmake -S "%ROOT%\engine-amd" -B "%OUT%\%ENG%" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+    -DSUMOSERVE_ENABLE_HIP=ON -DSUMOSERVE_ENABLE_CUDA=OFF -DSUMOSERVE_BUILD_TESTS=OFF -DSUMOSERVE_BUILD_SPLIT=OFF ^
+    -DSUMOSERVE_NATIVE_EXPERTS=ON -DSUMOSERVE_PORTABLE=ON %GEOMETRY% ^
+    "-DCMAKE_HIP_ARCHITECTURES=gfx1200;gfx1201;gfx1100;gfx1101;gfx1102;gfx1030;gfx1031;gfx1032" ^
+    "-DCMAKE_C_COMPILER=%ROCMF%/lib/llvm/bin/clang.exe" "-DCMAKE_CXX_COMPILER=%ROCMF%/lib/llvm/bin/clang++.exe" ^
+    "-DCMAKE_HIP_COMPILER=%ROCMF%/lib/llvm/bin/clang++.exe" "-DCMAKE_HIP_COMPILER_ROCM_ROOT=%ROCMF%" "-DCMAKE_PREFIX_PATH=%ROCMF%" ^
+    "-DCMAKE_HIP_FLAGS=--rocm-path=%ROCMF% --rocm-device-lib-path=%ROCMF%/lib/llvm/amdgcn/bitcode"
+  exit /b !ERRORLEVEL!
+)
+if /i "%1"=="build" (
+  call :fresh "%OUT%\%ENG%" "%ROOTF%/engine-amd"
+  if not exist "%OUT%\%ENG%\CMakeCache.txt" (call "%~f0" configure amd || exit /b 1)
+  cmake --build "%OUT%\%ENG%" --target sumoserve sumoserve-device -j %SUMORUN_JOBS%
+  if errorlevel 1 exit /b 1
+  call :stamp "%OUT%\%ENG%"
+  exit /b 0
+)
+echo usage: engine_build.bat configure^|build amd
 exit /b 2
 
 :nc

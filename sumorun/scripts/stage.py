@@ -20,6 +20,8 @@ Layout (sumorun/app/sumorun/paths.py reads the same):
                                  or newer (hardware.engine_for)
     engine-intel/                the engine for Intel Arc B-series cards (build/engine-intel) as sumoserve-engine.exe, and
                                  Intel's runtime libraries
+    engine-amd/                  the engine for AMD Radeon RX 6000, 7000 and 9000 cards (build/engine-amd) as
+                                 sumoserve-engine.exe, sumoserve-device.exe, and AMD's runtime libraries and kernels in rocm/
     assets/                      icon, tray picture, page marks
     licenses/                    our license, the engine's MIT license and its parts' notices, NVIDIA's, Python's, each
                                  Python package's
@@ -74,11 +76,26 @@ def oneapi_version() -> str:
     return next((_oneapi() / "conda-meta").glob("dpcpp-cpp-rt-*.json")).name.split("-")[3]
 
 
+def _rocm() -> Path:
+    for p in (os.environ.get("SUMORUN_ROCM"), REPO.parent / "sumo-serve-tools/rocm-win", r"D:\sumo-serve-tools\rocm-win"):
+        if p and Path(p).is_dir():
+            return Path(p) / "Lib" / "site-packages"
+    sys.exit("stage: AMD's compiler folder not found (set SUMORUN_ROCM)")
+
+
+def rocm_version() -> str:
+    """The version of AMD's ROCm, as its own package names it."""
+    return next(_rocm().glob("rocm_sdk_core-*.dist-info")).name.split("-")[1].removesuffix(".dist")
+
+
 LAUNCHER = BUILD / "launcher" / "SumoServe.exe"
 RUNTIME = BUILD / "runtime"
 ENGINE = BUILD / "engine" / "sumoserve.exe"
 ENGINE12 = BUILD / "engine-cuda12" / "sumoserve.exe"
 ENGINE_INTEL = BUILD / "engine-intel" / "sumoserve.exe"
+ENGINE_AMD = BUILD / "engine-amd" / "sumoserve.exe"
+DEVICE_AMD = BUILD / "engine-amd" / "sumoserve-device.exe"      # lists the AMD cards as the engine numbers them
+AMD_CARDS = ("gfx1200", "gfx1201", "gfx1100", "gfx1101", "gfx1102", "gfx1030", "gfx1031", "gfx1032")      # engine_build.bat's
 ENGINE_FN = BUILD / "engine-fn" / "sumoserve.exe"      # Qwen3.8-Flash-Next's engine (its own compiled model shape)
 # Inkling-2-Mini's own program, from the Flash-Next trees (engine_build.bat build fn / build fn12)
 ENGINE_INK = BUILD / "engine-fn" / "src" / "inkling2" / "sumoserve-inkling.exe"
@@ -313,6 +330,58 @@ def stage_engine_intel(dst: Path) -> list[str]:
     return sorted({*(p.name for p in adapters), *_copy_imports([ENGINE_INTEL, *adapters], lib, dst)})
 
 
+def _msvc() -> Path:
+    """Microsoft's C++ runtime, of the compiler the engines are built with."""
+    found = sorted(Path(r"C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Redist\MSVC").glob(r"14.44.*\x64\Microsoft.VC143.CRT"))
+    return found[-1] if found else fail("missing Microsoft's C++ runtime (Visual Studio's build tools)")
+
+
+def stage_engine_amd(dst: Path) -> list[str]:
+    """The engine for AMD cards. rocBLAS and hipBLASLt find their kernels from their own folder (rocm\\bin), so they stay together;
+    the HIP runtime is beside the programs too: Windows looks there before System32, where AMD's driver has another one."""
+    for p in (ENGINE_AMD, DEVICE_AMD):
+        if not p.is_file():
+            fail(f"missing {p} (run sumorun/scripts/engine_build.bat build amd)")
+    sys.path.insert(0, str(REPO / "terminal" / "tools" / "hip"))
+    from dll_closure import dll_closure, pe_imports as every_import      # delayed imports too
+    core, libs = _rocm() / "_rocm_sdk_core", _rocm() / "_rocm_sdk_libraries"
+    lib = dst / "rocm" / "bin"
+    lib.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ENGINE_AMD, dst / "sumoserve-engine.exe")
+    shutil.copy2(DEVICE_AMD, dst / DEVICE_AMD.name)
+    have = {p.name.lower(): p for d in (_msvc(), libs / "bin", core / "bin") for p in d.glob("*.dll")}
+    comgr = have["amd_comgr.dll"]                     # the HIP runtime loads it by name
+    want, todo = {comgr.name: comgr}, [ENGINE_AMD, DEVICE_AMD, comgr]
+    while todo:
+        for name in every_import(todo.pop()):
+            p = have.get(name.lower())
+            if p and p.name not in want:
+                want[p.name] = p
+                todo.append(p)
+    for name, p in want.items():
+        shutil.copy2(p, lib / name)
+    for name in dll_closure(lib, [n for n in want if n.lower().startswith(("amdhip64", "amd_comgr", "msvcp", "vcruntime"))]):
+        shutil.copy2(lib / name, dst / name)
+
+    def other_card(p: Path) -> bool:
+        card = re.search(r"gfx[0-9a-f]+", p.name)
+        return bool(card) and card[0] not in AMD_CARDS
+    for part in ("rocblas", "hipblaslt"):
+        copytree(libs / "bin" / part / "library", lib / part / "library", other_card)
+    header = _rocm() / "_rocm_sdk_devel" / "include" / "hipblaslt" / "hipblaslt-version.h"
+    v = [int(re.search(rf"VERSION_{x}\s+(\d+)", header.read_text())[1]) for x in ("MAJOR", "MINOR", "PATCH")]
+    (dst / "tuning").mkdir(exist_ok=True)
+    for card in AMD_CARDS:                            # the fastest kernels measured on a card, for this hipBLASLt alone
+        table = REPO / "terminal" / "tools" / "hip" / f"{card}-hipblaslt-{v[0] * 100000 + v[1] * 100 + v[2]}.txt"
+        if table.is_file():
+            shutil.copy2(table, dst / "tuning" / table.name)
+    shutil.copy2(REPO / "terminal" / "data" / "qwen4_strp_ranks.bin", dst / "qwen4_strp_ranks.bin")
+    (dst / "rocm" / ".kpack").mkdir()
+    for card in AMD_CARDS:
+        shutil.copy2(libs / ".kpack" / f"blas_lib_{card}.kpack", dst / "rocm" / ".kpack" / f"blas_lib_{card}.kpack")
+    return sorted(want)
+
+
 # ---------- runtime, app, assets, licenses ----------
 
 def stage_runtime(dst: Path) -> None:
@@ -452,9 +521,9 @@ print(json.dumps([{**{k: m[k] for k in ("id", "title", "build_title", "summary",
         title = f"{m['title']} {m['build_title']}, {m['download_gb']:g} GB" + (" (recommended)" if i == 0 else "")
         about = m["summary"] + (f" {m['memory_gb']} GB of memory, card and PC combined."
                                 if m["memory_gb"] and "GB" not in m["summary"] else "")
-        old, intel = ((DIST / d / m["engine"]).is_file() for d in ("engine-cuda12", "engine-intel"))
+        old, intel, amd = ((DIST / d / m["engine"]).is_file() for d in ("engine-cuda12", "engine-intel", "engine-amd"))
         lines.append(f"  AddModel({text(m['id'])}, {text(title)}, {text(about)}, {text(m['file'])}, "
-                     f"{round(m['download_gb'] * 10)}, {round(m['prepared_gb'] * 10)}, {old}, {intel});")
+                     f"{round(m['download_gb'] * 10)}, {round(m['prepared_gb'] * 10)}, {old}, {intel}, {amd});")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\ufeff" + "\n".join([*lines, "end;"]) + "\n", encoding="utf-8")
     return len(rows)
@@ -473,13 +542,14 @@ def main() -> None:
     dlls = stage_engine(DIST / "engine")
     dlls12 = stage_engine12(DIST / "engine-cuda12")
     dlls_intel = stage_engine_intel(DIST / "engine-intel")
+    dlls_amd = stage_engine_amd(DIST / "engine-amd")
     stage_assets(DIST / "assets", DIST / "server" / "serve" / "web")
     n_pkgs = stage_licenses(DIST / "licenses", DIST / "runtime" / "LICENSE.txt", DIST / "runtime" / "Lib" / "site-packages")
     stage_cuda_licenses(DIST / "licenses", _cuda_bin().parents[1], _cuda12_bin().parent)
     n_models = installer_models(DIST_ROOT.parent / "installer" / "models.iss")
     m = write_manifest(DIST)
     print(f"staged {DIST}: {m['files']} files, {m['bytes'] / 2**30:.2f} GiB; server files {n_server}; "
-          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; Intel engine libraries {', '.join(dlls_intel)}; python packages {n_pkgs}; models in the setup {n_models}")
+          f"engine libraries {', '.join(dlls)}; older-card engine libraries {', '.join(dlls12)}; Intel engine libraries {', '.join(dlls_intel)}; AMD engine libraries {', '.join(dlls_amd)}; python packages {n_pkgs}; models in the setup {n_models}")
 
 
 if __name__ == "__main__":

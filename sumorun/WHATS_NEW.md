@@ -2,6 +2,14 @@
 
 The section of a version is the first part of its release notes (`sumorun/scripts/release_files.py`).
 
+## 0.1.18
+
+- **Stop, next to Unload.** It ends a load, an answer or a stuck model, and every question that waits, then frees the card and the memory in a few seconds. SumoServe stays open, and your next question loads the model again.
+- **The model list shows which model is loaded**, and its family titles look like titles.
+- **Fixed: Windows logged an engine crash each time SumoServe started with Qwen4.** It was a short check at the start, never the loaded model.
+- **Beta: AMD Radeon cards.** SumoServe now runs on the Radeon RX 6000, 7000 and 9000 cards with 8 GB or more, on Windows and Linux, with an engine made for them. The Windows setup brings the right engine; on Linux add it with `sudo apt install sumoserve-radeon`. Qwen4 models only for now. Not tried on a real AMD card by us yet.
+- **Mac: UD-IQ3_XXS and UD-Q4_K_XL are now tested on a Mac mini M4 with 16 GB of memory.** UD-Q4_K_XL writes about 9 tokens a second there.
+
 ## 0.1.16
 
 - **Beta: Intel Arc B-series cards.** SumoServe now runs on the Arc B580, B570, B50, B60, B65 and B70, on Windows and Linux, with an engine made for them. The setup finds the card and brings the right engine. Qwen4 models only for now. Not tried on a real Intel card by us yet.

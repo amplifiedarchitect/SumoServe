@@ -10,5 +10,6 @@ Homepage: https://amplifiedarchitect.com/sumo/serve/
 Description: Your own private AI, on your own graphics card
  SumoServe runs the AI behind Sumo's assistant on your own PC. Private, no
  subscription, works offline. Its page and its API are at http://127.0.0.1:8790.
- It needs a GeForce GTX 10 card or newer with 8 GB and NVIDIA's driver, or an
- Intel Arc B-series card (beta) and Intel's compute driver.
+ It needs a GeForce GTX 10 card or newer with 8 GB and NVIDIA's driver, an
+ Intel Arc B-series card (beta) and Intel's compute driver, or an AMD Radeon
+ RX 6000, 7000 or 9000 card with 8 GB (beta) and the package sumoserve-radeon.

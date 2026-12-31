@@ -118,7 +118,7 @@ async function tick() {
   $("err").innerHTML = esc(said || s.error || "").replace(/https:\/\/[^\s,]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
   if (s.hardware) {
     const g = (s.hardware.gpus || [])[0], onMac = /^Apple/.test(g?.name || "");      // a Mac counts disks in units of 1000
-    $("hw").textContent = [g ? `${g.name}${/V100|Intel/.test(g.name) ? " (beta)" : ""}, ${g.vram_gib} GB` : s.hardware.driver_help ? "" : "no card found", `${s.hardware.ram.total_gib} GB RAM`,
+    $("hw").textContent = [g ? `${g.name}${/V100|Intel|AMD/.test(g.name) ? " (beta)" : ""}, ${g.vram_gib} GB` : s.hardware.driver_help ? "" : "no card found", `${s.hardware.ram.total_gib} GB RAM`,
       s.hardware.disk_free_gib != null ? `${onMac ? Math.round(s.hardware.disk_free_gib * 1.0737) : s.hardware.disk_free_gib} GB free on the disk` : "", !s.error && s.hardware.driver_help?.split(". ")[0]].filter(Boolean).join(" · ");
   }
   const refused = !!s.error && /^Your (PC|Mac) does not meet|^This PC has .* driver does not run it/.test(s.error);

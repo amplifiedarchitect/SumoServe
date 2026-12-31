@@ -31,7 +31,7 @@ _PART = r"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\Z"      # a component:
 _ID = r"^[a-z0-9][a-z0-9._-]{0,80}\Z"
 _FILE = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\Z"
 _KINDS = "cuda13|cuda12|metal"                                          # the engine builds (hardware.engine_for) an update names
-_PARTS = _KINDS + "|sycl"                                               # the first versions refuse a feed with another engine: an update's setup gets Intel's
+_PARTS = _KINDS + "|sycl|hip"                                             # the first versions refuse a feed with another engine: an update's setup gets Intel's or AMD's
 _WORDS = r"^[^\x00-\x1f\x7f]*\Z"
 
 

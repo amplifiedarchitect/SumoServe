@@ -58,7 +58,7 @@ LEVELS = [
 if sys.platform == "darwin":
     LEVELS = [lv for lv in LEVELS if lv["kv"] in ("int8", "turbo4")]
 BY_ID = {lv["id"]: lv for lv in LEVELS}
-INTEL = ("none", "heavy")          # the formats the Intel engine has
+OTHERS = ("none", "heavy")         # the formats the Intel and AMD engines have
 DEFAULT = "none"
 
 INFO = ("Keeps the model's memory of the conversation in fewer bits, so long contexts take less RAM. "
@@ -68,11 +68,11 @@ INFO = ("Keeps the model's memory of the conversation in fewer bits, so long con
 
 def offered(kind: str) -> list:
     """The levels an engine (hardware.engine_for) has."""
-    return [lv for lv in LEVELS if kind != "sycl" or lv["id"] in INTEL]
+    return [lv for lv in LEVELS if kind not in ("sycl", "hip") or lv["id"] in OTHERS]
 
 
 def kv(level_id: str, kind: str) -> str:
-    """The engine's word for a level; on an Intel card Light and Max are Heavy."""
+    """The engine's word for a level; on an Intel or AMD card Light and Max are Heavy."""
     return BY_ID[level_id if level_id in [lv["id"] for lv in offered(kind)] else "heavy"]["kv"]
 
 

@@ -142,6 +142,7 @@ const SumoServe = (() => {
     if (offline) return ["down", "Not running", "Open SumoServe to start it"];
     if (!live || !live.state) return ["idle", "Connecting…", ""];
     if (noModel()) return ["idle", "No model connected", "Download and connect one in settings"];
+    if (live.state === "unloaded" && live.stopped) return ["idle", "Stopped", "The next message loads the model (about a minute)"];
     if (live.state === "unloaded") return ["idle", "Ready · model unloaded", "The next message loads it (about a minute)"];
     if (live.state === "reading") return ["busy", "Reading the prompt", live.prompt_total ? `${fmt(pctOf(live.prompt_read, live.prompt_total))}% of ${kfmt(live.prompt_total)} tokens` : ""];
     if (live.state === "generating") return ["busy", "Writing", `${fmt(live.tok_s, 1)} tokens/s`];
@@ -163,6 +164,7 @@ const SumoServe = (() => {
     else if (born) lastSince = born;
     const live = m.live || {}, hw = m.hardware || {}, hs = m.hardware_static || {}, eng = m.engine || {}, h = m.history || {};
     const totals = m.totals || {}, reqs = m.requests || [], last = reqs[0];
+    markLoaded();
     if (typeof tab !== "undefined" && tab !== "monitor") return;
     const [dot, title, sub] = heroState(live);
     $("sr-dot").dataset.s = dot;
@@ -488,7 +490,7 @@ const SumoServe = (() => {
       return fams.sort((a, b) => mem(a.list[0]) - mem(b.list[0]));
     };
     const here = all.filter((m) => m.current || m.prepared || m.on_disk);
-    const opt = (m) => `<option value="${esc(m.id)}"${m.current ? " selected" : ""}>${esc(m.build_title || m.build)} · card ${gib(m.card_gib, 0)} · memory ${gib(mem(m), 0)}${m.uncensored ? " · uncensored" : ""}${m.beta ? " · beta" : ""}${m.current ? " · running" : m.prepared ? "" : " · prepares first"}</option>`;
+    const opt = (m) => `<option value="${esc(m.id)}"${m.current ? ` selected data-now` : ""}>${esc(m.build_title || m.build)} · card ${gib(m.card_gib, 0)} · memory ${gib(mem(m), 0)}${m.uncensored ? " · uncensored" : ""}${m.beta ? " · beta" : ""}${m.current ? ` · ${inMemory() ? "loaded" : "selected"}` : m.prepared ? "" : " · prepares first"}</option>`;
     const group = (f) => `<optgroup label="${esc([famName(f.head), famInfo(f.head)].filter(Boolean).join(" · "))}">${f.list.map(opt).join("")}</optgroup>`;
     const dl = (st && st.download) || {}, busy = dl.state === "downloading";
     const row = (m) => {
@@ -498,14 +500,15 @@ const SumoServe = (() => {
       const [, build, from] = /^(.*?)(\s*\([^()]*\))?$/.exec(m.build_title || m.build);
       const info = (m.known_issues || []).length ? infoBtn(`model:${m.id}`, m.build_title || m.build) : "";
       const tied = (t) => info ? esc(t).replace(/\S+$/, (w) => `<span class="sr-tied">${w}${m.beta ? `<span class="sr-tag">Beta</span>` : ""}${info}</span>`) : esc(t);      // the i stays on the last word's line
-      return `<tr class="sr-build"><td>${from ? `${esc(build)}<span class="muted">${tied(from)}</span>` : tied(build)}</td><td>${gib(m.card_gib, 0)}</td><td>${gib(mem(m), 0)}</td><td>${gib(inst ? m.download_gb : m.need_gb ?? m.download_gb)}</td>
+      const now = m.current ? ` <span class="sr-tag sr-now">${inMemory() ? "Loaded" : "Selected"}</span>` : "";
+      return `<tr class="sr-build${m.current && inMemory() ? " on" : ""}"${m.current ? " data-now" : ""}><td>${from ? `${esc(build)}<span class="muted">${tied(from)}</span>` : tied(build)}${now}</td><td>${gib(m.card_gib, 0)}</td><td>${gib(mem(m), 0)}</td><td>${gib(inst ? m.download_gb : m.need_gb ?? m.download_gb)}</td>
         <td>${inst ? "Yes" : "No"}</td><td class="sr-btn-cell">${btn}</td></tr>` + (mine ? `<tr class="sr-dl"><td colspan="6">
         <div class="st-progress"><div class="st-progress__bar" id="sr-dl-bar" style="width:${pctOf(dl.done, dl.total)}%"></div></div>
         <span class="muted" id="sr-dl-text">${esc(dlText(dl))}</span></td></tr>` : "");
     };
     const list = `<h4 class="sr-model-head">Models</h4>
       <table class="sr-cost sr-models"><thead><tr><th>Model</th><th>Card</th><th>Memory</th><th>Download</th><th>Installed</th><th></th></tr></thead>
-      <tbody>${families(all).map((f) => `<tr class="sr-fam"><td colspan="6"><b>${esc(famName(f.head))}</b><span class="muted">${esc(famInfo(f.head))}</span></td></tr>${f.list.map(row).join("")}`).join("")}${((st && st.models_later) || []).map((m) => `<tr><td colspan="4">${ext(m.hf, `${m.title} ${m.build_title}`)}</td><td colspan="2" class="muted">Comes with a SumoServe update</td></tr>`).join("")}</tbody></table>
+      <tbody>${families(all).map((f) => `<tr class="sr-fam"><th colspan="6" scope="colgroup"><b>${esc(famName(f.head))}</b><span class="muted">${esc(famInfo(f.head))}</span></th></tr>${f.list.map(row).join("")}`).join("")}${((st && st.models_later) || []).map((m) => `<tr><td colspan="4">${ext(m.hf, `${m.title} ${m.build_title}`)}</td><td colspan="2" class="muted">Comes with a SumoServe update</td></tr>`).join("")}</tbody></table>
       <p class="sr-note">Card: graphics memory required. Memory: card and PC memory combined. Download: total size, or the remaining size for a model not yet on this computer.</p>`;
     const folder = (id, label, value, hint, note) => `<div class="sr-row sr-model-pick"><label for="${id}">${label}</label>
       <div class="sr-model-line"><input class="st-input" id="${id}" type="text" value="${esc(value)}" placeholder="${esc(hint)}" spellcheck="false"${busy ? " disabled" : ""}>
@@ -519,6 +522,14 @@ const SumoServe = (() => {
         <button class="st-btn st-btn--secondary sr-model-btn" type="button" id="sr-model-check" data-verify="1"${here.length ? "" : " hidden"}>Check files</button></div></div>${list}${folders}</div>`;
   }
   const dlText = (d) => d.checking != null ? `Checking the file · ${fmt(d.checking)}%` : `Downloading ${fmt((d.done || 0) / 1e9, 1)} of ${fmt((d.total || 0) / 1e9, 1)} GB${d.bps ? ` · ${fmt(d.bps / 1e6, 0)} MB/s` : ""}`;
+  const inMemory = () => !!lastM && !offline && !restarting && (lastM.live || {}).state !== "unloaded" && (lastM.engine || {}).loaded !== false;
+  function markLoaded() {         // in place: an open dropdown and an unsaved pick stay as they are
+    const on = inMemory(), row = document.querySelector(".sr-models tr[data-now]"), opt = document.querySelector("#sr-model option[data-now]");
+    if (!row || row.classList.contains("on") === on) return;
+    row.classList.toggle("on", on);
+    row.querySelector(".sr-now").textContent = on ? "Loaded" : "Selected";
+    if (opt) opt.textContent = opt.textContent.replace(/(loaded|selected)$/, on ? "loaded" : "selected");
+  }
   function refreshModels() {
     const box = $("sr-g-models");
     if (!box) return;

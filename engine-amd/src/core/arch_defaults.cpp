@@ -1,0 +1,603 @@
+// src/core/arch_defaults.cpp - see include/sumoserve/core/arch_defaults.hpp.
+#include "sumoserve/core/arch_defaults.hpp"
+#include "sumoserve/core/defaults_026.hpp"
+#include "sumoserve/core/amd_community.hpp"
+#include "sumoserve/core/gfx103_extra.hpp"
+#include "sumoserve/core/gfx11_extra.hpp"
+#include "sumoserve/core/gfx12_extra.hpp"
+#include "sumoserve/core/halo_q4.hpp"
+
+#include "sumoserve/kernels/gfx_arch.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace sumoserve::core {
+
+std::vector<std::pair<std::string, std::string>> arch_default_env(const char* gcn_arch) {
+    return arch_default_env(gcn_arch, sumoserve::qwen_defaults_026());
+}
+
+std::vector<std::pair<std::string, std::string>> arch_default_env(const char* gcn_arch, bool defaults026) {
+#if defined(_WIN32)
+    return arch_default_env(gcn_arch, defaults026, true);
+#else
+    return arch_default_env(gcn_arch, defaults026, false);
+#endif
+}
+
+std::vector<std::pair<std::string, std::string>> arch_default_env(const char* gcn_arch, bool defaults026, bool windows) {
+    std::vector<std::pair<std::string, std::string>> t;
+    if (sumoserve::kernels::gfx_arch_is_gfx12(gcn_arch)) {
+        // gfx1200 / gfx1201 (RDNA4): the PROMPT half of the gfx1151 table (reported exact on an R9700 in #1478, re-checked
+        // bitwise in notes-142-amd.md) plus four decode switches measured one at a time on an R9700 in 0.2.7 (p620, IQ3_S,
+        // engine 0.1.51, 8K prompt, rotated pairs): ATTN_LANECELL + ATTN_MERGE_V2 +1.9%, TSUM +1.9%, EXPDEC +0.6%, GDN_SPLIT
+        // 0.0%; the four together +3.5% (3/3 pairs) with the answer md5 identical to the default.  The rest of the gfx1151
+        // decode half stays out (PF_GEMM/PF_FUSED are bit-changing; Q8_PACKED, SH_STREAM and QFUSE were measured on other
+        // cards only, and the whole half measured slower here when it was tried as one block).
+        // SUMOSERVE_HCD_EXACT is left out: it needs the gfx1151 hipBLASLt tuning table, finds none on gfx12, says so on every start
+        // and does nothing (measured: with and without it identical, 0.0 to +0.1%).
+        // SUMOSERVE_GDN_CONVL2 is AMD-only on purpose: it is not bitwise on CUDA 13.3 sm_120 (#1522), and this table is never
+        // consulted by a CUDA build.
+        const char* off12 = std::getenv("SUMOSERVE_GFX12_DEFAULTS");
+        if (off12 != nullptr && off12[0] == '0') return t;
+        t = {
+            {"SUMOSERVE_GDN_HEAD", "1"},
+            {"SUMOSERVE_GDN_PP", "2"},
+            {"SUMOSERVE_GDN_CONVL2", "1"},
+            {"SUMOSERVE_GDN_NOY", "1"},
+            {"SUMOSERVE_CVEC_FUSE", "1"},
+        };
+        if (defaults026) return t;   // SUMOSERVE_DEFAULTS=026: v0.2.6's table, the prompt half only
+        // decode (bit-identical on the R9700 measurement above)
+#if !(defined(SUMOSERVE_Q4_OPT) && defined(SUMOSERVE_USE_HIP))
+        // Not in the Qwen4-35B-A3B (q4_lite shape) build: its verify windows read the QSA top-2048 cells with 8 query heads a KV head, and there the
+        // lane-cell scorer is the slow one: Ultra on a Windows R9700, the same ids (200 of 200, start and 16K), decode at 16K 161 tok/s without it
+        // against 135 with it (+19 %), the 890M (gfx1150) +39 % / +40 % at 4K / 16K (R9700-DEC, GFX1150, 2026-12-16).  SUMOSERVE_ATTN_LANECELL=1 still turns it on.
+        t.push_back({"SUMOSERVE_ATTN_LANECELL", "1"});
+#endif
+        t.push_back({"SUMOSERVE_PF_PAD", "1"});
+        t.push_back({"SUMOSERVE_TOPK_REG_MIN_BLOCKS", "4096"});
+        t.push_back({"SUMOSERVE_Q8_PACKED", "1"});
+        t.push_back({"SUMOSERVE_Q6_PACKED", "1"});
+        t.push_back({"SUMOSERVE_MMVF_ROWS", "1"});
+        t.push_back({"SUMOSERVE_ATTN_MERGE_V2", "1"});
+        t.push_back({"SUMOSERVE_ATTN_V3", "1"});
+        t.push_back({"SUMOSERVE_SELECT_LONG", "1"});
+        t.push_back({"SUMOSERVE_EXPERT_V2", "1"});
+        t.push_back({"SUMOSERVE_EXPERT_V2K", "1"});
+        t.push_back({"SUMOSERVE_TSUM", "1"});
+        t.push_back({"SUMOSERVE_EXPDEC", "1"});
+        t.push_back({"SUMOSERVE_LFUSE", "1"});
+        t.push_back({"SUMOSERVE_GDN_SPLIT", "1"});
+        t.push_back({"SUMOSERVE_QFUSE", "1"});
+        t.push_back({"SUMOSERVE_PLE_BATCH", "1"});
+        t.push_back({"SUMOSERVE_SMALL_UNR", "3"});
+        t.push_back({"SUMOSERVE_GR_Q32_G", "2"});
+        t.push_back({"SUMOSERVE_GR_Q8_PFS", "1"});
+        return t;
+    }
+#if defined(SUMOSERVE_HIP_GFX1150)
+    if (sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1150")) {
+        // 0.2.34 (GFX1150, builds with gfx1150 only): the Radeon 890M's own table, so a fresh install needs no environment.  It is the
+        // switch set setup used to write into a gfx1150 config (setup.py GFX1150_SWITCHES: the gfx1151 table less HCD_EXACT, which needs
+        // the gfx1151 hipBLASLt table) less ATTN_LANECELL (slow at long context: 890M decode after 4K / 16K +43 / +40 % without it), plus
+        // HIP_PROMPT_F16 (the prompt's 16-bit GEMMs in FP16).  Measured on the 890M (Qwen4 GSQ-RCO-IQ3_S, the Control's fresh config, the
+        // iGPU prompt set on, 2 rotated rounds): prompt 4K / 16K 364 / 352 -> 412 / 417 tok/s with HIP_PROMPT_F16, -> 440 / 428 with the
+        // switches too (notes-gfx1150.md).  SUMOSERVE_IGPU_DEFAULTS=0 turns the table off with the prompt set; a value in the environment wins.
+        const char* off1150 = std::getenv("SUMOSERVE_IGPU_DEFAULTS");
+        if (!windows || (off1150 != nullptr && off1150[0] == '0') || defaults026) return t;   // measured on Windows only: Linux keeps the empty table
+        t = {
+            {"SUMOSERVE_GDN_HEAD", "1"}, {"SUMOSERVE_GDN_PP", "2"}, {"SUMOSERVE_GDN_CONVL2", "1"}, {"SUMOSERVE_GDN_NOY", "1"},
+            {"SUMOSERVE_CVEC_FUSE", "1"}, {"SUMOSERVE_PF_PAD", "1"}, {"SUMOSERVE_HIP_PROMPT_F16", "1"},
+            {"SUMOSERVE_Q8_PACKED", "1"}, {"SUMOSERVE_Q6_PACKED", "1"}, {"SUMOSERVE_MMVF_ROWS", "1"}, {"SUMOSERVE_EXPERT_V2", "1"},
+            {"SUMOSERVE_TSUM", "1"}, {"SUMOSERVE_LFUSE", "1"}, {"SUMOSERVE_GDN_SPLIT", "1"}, {"SUMOSERVE_QFUSE", "1"},
+            {"SUMOSERVE_PLE_BATCH", "1"}, {"SUMOSERVE_SH_STREAM", "1"},
+            // the Wave32 decode GEMVs (rdna_gr / rdna_mmvq).  Not bit-identical; decode-path quality vs BF16 measured the same (golden probes
+            // teacher-forced one token per request, 36 x 160 tokens: top-1 0.96042 / KL 0.044561 against 0.95937 / 0.045222 without it, a repeat of
+            // the latter 0.95885 / 0.045756); GSQ decode at d0 / 4K / 16K 35.4 / 37.2 / 36.6 -> 37.5 / 38.6 / 37.8 tok/s.
+            {"SUMOSERVE_HIP_FAST_DEC", "1"},
+            // PP890 (0.2.34): the prompt experts of the i-quant pairs on the 890M's fused decode -> LDS -> WMMA kernels (SUMOSERVE_PP890_MOE) with FP16 down
+            // rows (SUMOSERVE_PF_DM16).  Compiled only into a gfx1150 build (SUMOSERVE_HIP_GFX1150).  Measured on the 890M (GSQ-RCO-IQ3_S, the Control's fresh
+            // config, plain runs, 2 rotated rounds): prompt 4K / 16K 444 / 432 -> 613 / 611 tok/s; golden vs BF16 (36 probes, prompt path) top-1 0.95972 /
+            // KL 0.044790 against 0.95972 / 0.044398 without.  SUMOSERVE_PP890_MOE=0 / SUMOSERVE_PF_DM16=0 in the environment turn them off.
+            {"SUMOSERVE_PP890_MOE", "1"},
+            {"SUMOSERVE_PF_DM16", "1"},
+        };
+        return t;
+    }
+#endif
+    if (!sumoserve::kernels::gfx_arch_is_gfx1151(gcn_arch)) return t;
+    const char* off = std::getenv("SUMOSERVE_GFX1151_DEFAULTS");
+    if (off != nullptr && off[0] == '0') return t;
+    // Exact (bitwise) on Aurora, each with its measured gain in aurora_s23.md:
+    t = {
+        // prompt
+        {"SUMOSERVE_GDN_HEAD", "1"},        // the GDN recurrence, four lanes a column + the grid-stride norm (S23)
+        {"SUMOSERVE_GDN_PP", "2"},          //   two columns per lane: 64K prompt +2.9% (stream A, round 2)
+        {"SUMOSERVE_GDN_CONVL2", "1"},      // conv + q/k L2 norm in one kernel: 64K -0.3 s (stream A)
+        {"SUMOSERVE_GDN_NOY", "1"},         // no dead FP32 store of the norm (stream A)
+        {"SUMOSERVE_CVEC_FUSE", "1"},       // a steered layer's write, control vector and next norm in one pass (S23)
+        {"SUMOSERVE_HCD_EXACT", "1"},       // the HC down GEMM in hipBLASLt solution 1176's k order: 64K +1.8% (stream S)
+        {"SUMOSERVE_PF_PAD", "1"},          // padded GEMM row strides (acts with SUMOSERVE_PF_GEMM; inert without it) (S23)
+        {"SUMOSERVE_TOPK_REG_MIN_BLOCKS", "4096"},   // the register top-k from 16K cells, not 28K: same ids; per 2,048 queries the ref takes 1.0 / 2.4 / 3.9 ms at 16K / 20K / 24K cells, the scan 0.87 / 0.93 / 1.00
+        // decode
+        {"SUMOSERVE_Q8_PACKED", "1"},       // the packed Q8_0 decode layout: +2.3% (S26)
+        {"SUMOSERVE_Q6_PACKED", "1"},       // the packed Q6_K heads (S26)
+        {"SUMOSERVE_MMVF_ROWS", "1"},       // bf16 multi-row GEMV, 4 rows per block (S25)
+#if !(defined(SUMOSERVE_Q4_OPT) && defined(SUMOSERVE_USE_HIP))
+        {"SUMOSERVE_ATTN_LANECELL", "1"},   // decode attention scores, one cell per thread (S25); not in the HIP Qwen4 (q4_lite) build: see the gfx12 table above
+#endif
+        {"SUMOSERVE_EXPERT_V2", "1"},       // the grouped decode experts, IQ3_S gate/up + IQ4_NL down (S26)
+        {"SUMOSERVE_ATTN_V3", "1"},         // Wave32 V3 decode attention (#9519)
+        {"SUMOSERVE_SELECT_LONG", "1"},     // Wave32 long-context decode QSA select (#9583)
+        {"SUMOSERVE_TSUM", "1"},            // several warp sums as one transposed butterfly (S26)
+        {"SUMOSERVE_LFUSE", "1"},           // fewer launches around the shared expert and the KV append (S26)
+        {"SUMOSERVE_GDN_SPLIT", "1"},       // the GDN step over 4 blocks per head (S25/S26)
+        {"SUMOSERVE_QFUSE", "1"},           // activation q8_1 images written by their producers (S26)
+        {"SUMOSERVE_PLE_BATCH", "1"},       // the verify window's PLE key / value projections at once (S25)
+        {"SUMOSERVE_SH_STREAM", "1"},       // the shared expert on its own stream: decode +1.8% / +6.7% (UD-Q4_K_XL) (140-m)
+    };
+    // 0.2.7: Windows gfx1151 leaves the shared-expert fork off (the HIP default).  Interleaved A/B on a Strix Halo Windows PC (Qwen
+    // IQ3_S, engine 0.1.51, 9 chat answers each, 4K prompt): decode 43.9 / 43.6 / 43.2 tok/s with it, 48.3 / 46.0 / 46.6 without
+    // (+6.9% median), prompts unchanged, the token ids identical either way (docs/STRIX_HALO_WINDOWS.md).  Linux gfx1151 keeps the
+    // fork on until it is measured there.  SUMOSERVE_SH_STREAM=1 turns it back on; SUMOSERVE_DEFAULTS=026 keeps v0.2.6's table.
+    if ((windows || halo_q4_active()) && !defaults026) {
+        for (auto it = t.begin(); it != t.end(); ++it) {
+            if (it->first == "SUMOSERVE_SH_STREAM") { t.erase(it); break; }
+        }
+        // round 0215 (STRIX-PK): two load-ordering switches of the decode kernels, each the same arithmetic in the same order as without it
+        // (the kernel hashes are equal; first-token logits and outputs identical in the engine).  UD-Q4_K_XL on a Strix Halo Windows PC, DFlash2
+        // serve, 4 request rounds x 2 passes x 4 prompts, interleaved: window time -0.25% (25 of 32 pairs faster, the same window and token count in
+        // every pair), alone +0.2% / +0.3%.  Small but consistent; Linux gfx1151 keeps its old table unless SUMOSERVE_HALO_Q4=1.
+        t.push_back({"SUMOSERVE_SMALL_UNR", "3"});
+        t.push_back({"SUMOSERVE_GR_Q8_PFS", "1"});
+    }
+    if (halo_q4_fast() && !defaults026) {
+        // SUMOSERVE_HALO_Q4=1 fast mode: Wave32 DPP + INT8 WMMA read raw Q8_0 / Q6_K directly (saving +1.67 GiB duplicate VRAM)
+        // and cover Q4_K / Q5_K at T=1..3 via SUMOSERVE_RDNA_KQ_ALL=1.
+        for (auto it = t.begin(); it != t.end(); ) {
+            if (it->first == "SUMOSERVE_Q8_PACKED" || it->first == "SUMOSERVE_Q6_PACKED") it = t.erase(it);
+            else ++it;
+        }
+        t.push_back({"SUMOSERVE_RDNA_KQ_ALL", "1"});
+    }
+    return t;
+}
+
+bool gfx12_prefill_share_default(const char* gcn_arch, bool defaults026) {
+    if (defaults026 || !sumoserve::kernels::gfx_arch_is_gfx12(gcn_arch)) return false;
+    const char* off12 = std::getenv("SUMOSERVE_GFX12_DEFAULTS");
+    return !(off12 != nullptr && off12[0] == '0');
+}
+
+bool gfx12_prefill_share_default(const char* gcn_arch) {
+    return gfx12_prefill_share_default(gcn_arch, sumoserve::qwen_defaults_026());
+}
+
+bool igpu_prompt_defaults_arch(const char* gcn_arch) {
+    return sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1103") || sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1150") ||
+           sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1151");
+}
+
+bool igpu_prompt_set_enabled(const char* gcn_arch, bool windows, bool halo_active) {
+    const char* off = std::getenv("SUMOSERVE_IGPU_DEFAULTS");
+    if (off != nullptr && off[0] == '0') return false;
+    const char* e = std::getenv("SUMOSERVE_IGPU_PROMPT_SET");
+    if (e != nullptr && e[0] == '1') return true;
+    if (e != nullptr && e[0] == '0') return false;
+    // 0.2.8 / #9633: Strix Halo (gfx1151) gets the matrix-core prompt set on Windows and whenever SUMOSERVE_HALO_Q4 is active
+    // on Linux (including exact mode SUMOSERVE_HALO_Q4_EXACT=1 used for .sumoserve tiers).
+    if ((windows || halo_active) && sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1151")) return true;
+#if defined(SUMOSERVE_HIP_GFX1150)
+    // 0.2.34 (GFX1150, builds with gfx1150 only): the Radeon 890M on Windows gets the matrix-core prompt set by default.  Measured on the
+    // 890M (EVO-X1, Qwen4-35B-A3B Compact v3 on the main sumoserve, 3 rotated rounds): prompt 163.6 / 156.4 -> 349.2 / 341.5 tok/s at 4K / 16K
+    // (x2.13 / x2.18); golden vs BF16 top-1 0.94462 -> 0.94427, KL 0.076249 -> 0.075327 (pair KL 0.0042).  The set is the 780M's table
+    // below (igpu_default_env), not the gfx1151 one: PF_F16=2 / PF_P1A were slower on the 890M (notes-gfx1150.md).  SUMOSERVE_IGPU_PROMPT_SET=0 turns it off.
+    if (windows && sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1150")) return true;
+#endif
+    return kIgpuPromptSetDefaultOn && !windows && sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1103");
+}
+
+bool igpu_prompt_set_enabled(const char* gcn_arch, bool windows) {
+    return igpu_prompt_set_enabled(gcn_arch, windows, halo_q4_active());
+}
+
+bool igpu_uma_arena_default(const char* gcn_arch, bool integrated, bool windows, bool on) {
+    if (!integrated) return false;
+    const char* reg = std::getenv("SUMOSERVE_UMA_REGISTER");
+    if (reg != nullptr && reg[0] == '1') return false;
+    // 0.2.1.2: a Strix Halo (gfx1151) on Windows.  Registering the 47 GiB arena with the driver took ALL the free VRAM (91 GiB before,
+    // 0 after; BIOS carve-out 64 GB + 32 GB shared): the expert cache got 0 slots and the engine exited ("the embedding buffer
+    // failed"), 3 of 3 starts (notes-022-strix.md).  Unregistered, the arena is held by the working-set lock and the cache gets
+    // 24,576 slots.  Independent of `on` (that is the 780M's opt-in).  SUMOSERVE_ARENA_PIN_GIB=N / 0 still registers it.
+    if (windows) return sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1151");
+    return on && sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1103");
+}
+
+bool igpu_arena_no_thp_default(const char* gcn_arch, bool integrated, bool windows) {
+    if (!integrated || windows) return false;
+    return sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1103") || sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1150") ||
+           sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1151") || sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1152") ||
+           sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1153");
+}
+
+bool igpu_kfd_settle_default(const char* gcn_arch, bool integrated, bool windows) {
+    return igpu_arena_no_thp_default(gcn_arch, integrated, windows);   // the same device class
+}
+
+bool igpu_cache_drop_default(const char* gcn_arch, bool integrated, bool windows) {
+    return igpu_arena_no_thp_default(gcn_arch, integrated, windows);   // the same device class
+}
+
+bool igpu_fused_prompt_default(const char* gcn_arch, bool integrated, bool windows) {
+    if (!integrated || windows) return false;
+    return igpu_prompt_defaults_arch(gcn_arch);
+}
+
+std::vector<std::pair<std::string, std::string>> igpu_default_env(const char* gcn_arch, bool integrated, bool win, bool halo_active) {
+    std::vector<std::pair<std::string, std::string>> t;
+    if (!integrated || !igpu_prompt_defaults_arch(gcn_arch)) return t;
+    if (!igpu_prompt_set_enabled(gcn_arch, win, halo_active)) return t;
+    // Measured on a Radeon 780M (gfx1103, P2006, Q2_0, notes-153-igpu.md / notes-148-amd.md): prompts 109.5 -> 214.7 tok/s
+    // with the first four, 233 with HC_UPMIX, decode unchanged.  Dense projections are 63% of a prompt's GPU time there.
+    t = {
+        {"SUMOSERVE_HIP_WMMA", "1"},      // the prompt attention on matrix cores
+        {"SUMOSERVE_PF_GEMM", "1"},       // the prompt's FP16 projections on the 128 x 256 WMMA GEMM
+        {"SUMOSERVE_PA_FAST", "1"},       // the prompt attention with single FP16 q and p
+        {"SUMOSERVE_SELECT_WMMA", "1"},   // the block scorer on matrix cores
+        {"SUMOSERVE_SELECT_ALT_MIN_TOKENS", "28672"},
+        {"SUMOSERVE_HC_UPMIX", "1"},      // the hyper-connection up projection with its epilogue
+    };
+    // gfx1151 (Strix Halo) on Windows or Linux with SUMOSERVE_HALO_Q4 active (including exact mode, #9633): full 14-switch
+    // matrix-core prompt & Wave32 decode table.  The 780M and the 890M keep the table above exactly as measured on them.
+    if ((win || halo_active) && sumoserve::kernels::gfx_arch_is(gcn_arch, "gfx1151")) {
+        t = {
+            {"SUMOSERVE_HIP_WMMA", "1"},
+            {"SUMOSERVE_PF_GEMM", "1"},
+            {"SUMOSERVE_PF_HCDOWN", "1"},
+            {"SUMOSERVE_PA_FAST", "1"},
+            {"SUMOSERVE_HC_UPMIX", "1"},
+            {"SUMOSERVE_PF_FUSED", "1"},
+            {"SUMOSERVE_SELECT_WMMA", "1"},   // 0.2.9: the block scorer on matrix cores; not bitwise (about 10 of 2,051 selected cells flip at the cutoff
+                                           // for queries past ~5K tokens), x1.008 at 8K, x1.037 at 32K, x1.077 at 64K (STRIX-Q-RESULTS.md)
+            {"SUMOSERVE_SELECT_ALT_MIN_TOKENS", "28672"},
+            // 0.2.19 (RDNA3 Wave-2): upgrade gfx1151 Windows prompt experts to native_h11p_kernel (SUMOSERVE_PF_F16=2, 128-tok FP16 WMMA),
+            // cover Q5_K/Q8_0 layers with SUMOSERVE_PF_P1A_L2=1, and enable Wave32 WMMA DFlash2 (2.78x) + rdna_gr/rdna_mmvq (HIP_FAST_DEC=1).
+            // Live Strix Halo IQ3_S: +7.5% decode (62.68 -> 67.41 tps), +2.9% pp4k, +1.7% pp8k, +7.6% short pp, KL 4.2e-11..7.6e-7, top1 EXACT.
+            {"SUMOSERVE_PF_F16", "2"},
+            // Round 0215 (STRIX-FIT): the down rows of the F16 expert kernels go to the combine as FP16 (half the bytes written and read).
+            {"SUMOSERVE_PF_DM16", "1"},
+            // The Q4_K / Q5_K gate/up + Q5_1 / Q8_0 down layers (48 of 48 in UD-Q4_K_XL) on the F16 WMMA kernels of src/prefill/moe_p1a.cu.
+            {"SUMOSERVE_PF_P1A", "1"},
+            {"SUMOSERVE_PF_P1A_L2", "1"},
+            {"SUMOSERVE_DFLASH_WMMA", "1"},
+            {"SUMOSERVE_HIP_FAST_DEC", "1"},
+        };
+    }
+    return t;
+}
+
+std::vector<std::pair<std::string, std::string>> igpu_default_env(const char* gcn_arch, bool integrated) {
+#if defined(_WIN32)
+    const bool win = true;
+#else
+    const bool win = false;
+#endif
+    return igpu_default_env(gcn_arch, integrated, win, halo_q4_active());
+}
+
+static void set_default(const std::pair<std::string, std::string>& kv) {
+#if defined(_WIN32)
+    _putenv_s(kv.first.c_str(), kv.second.c_str());
+#else
+    setenv(kv.first.c_str(), kv.second.c_str(), 0);
+#endif
+}
+
+static std::vector<std::pair<std::string, std::string>> parallel_stack_table() {
+    return {
+        {"SUMOSERVE_CKPT_POOL", "1"},
+        {"SUMOSERVE_CKPT_POOL_READY", "4"},
+        {"SUMOSERVE_SLOT_CKPT_MOVE", "1"},
+        {"SUMOSERVE_SLOT_COPY_DIRECT", "1"},
+        {"SUMOSERVE_SLOT_COPY_BATCHSYNC", "1"},
+        {"SUMOSERVE_BATCH_GDN_GROUPS", "1"},
+        {"SUMOSERVE_BATCH_ATTN_ROWS", "1"},
+        {"SUMOSERVE_BATCH_SELF_COMMIT", "1"},
+        {"SUMOSERVE_QSA_SLOTS", "1"},
+    };
+}
+
+std::vector<std::pair<std::string, std::string>> parallel_default_env(const char* gcn_arch, bool windows, int batch_slots) {
+    std::vector<std::pair<std::string, std::string>> t;
+    if ((!windows && !halo_q4_active()) || batch_slots < 2 || !sumoserve::kernels::gfx_arch_is_gfx1151(gcn_arch)) return t;
+    const char* off = std::getenv("SUMOSERVE_GFX1151_DEFAULTS");
+    if (off != nullptr && off[0] == '0') return t;
+    return parallel_stack_table();
+}
+
+std::vector<std::pair<std::string, std::string>> parallel_default_env_cuda(bool linux_cuda, int batch_slots, bool piped_mtp) {
+    if (!linux_cuda || batch_slots < 2) return {};
+    auto t = parallel_stack_table();
+    if (piped_mtp)   // #6160: SUMOSERVE_BATCH_SELF_COMMIT turns SUMOSERVE_PIPED_MTP off
+        t.erase(std::remove_if(t.begin(), t.end(), [](const auto& kv) { return kv.first == "SUMOSERVE_BATCH_SELF_COMMIT"; }), t.end());
+    return t;
+}
+
+std::vector<std::string> apply_parallel_defaults_cuda(bool linux_cuda, int batch_slots, bool piped_mtp) {
+    std::vector<std::string> set;
+    for (const auto& kv : parallel_default_env_cuda(linux_cuda, batch_slots, piped_mtp)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;   // the user's setting wins, =0 included
+        set_default(kv);
+        set.push_back(kv.first);
+    }
+    return set;
+}
+
+void apply_self_commit_default() {
+    for (const auto& kv : parallel_stack_table())
+        if (kv.first == "SUMOSERVE_BATCH_SELF_COMMIT" && std::getenv(kv.first.c_str()) == nullptr) set_default(kv);
+}
+
+std::vector<std::pair<std::string, std::string>> gdn_default_env_cuda(bool linux_cuda) {
+    if (!linux_cuda) return {};
+    return {{"SUMOSERVE_GDN_TC", "1"}, {"SUMOSERVE_GDN_CONVL2", "2"}};
+}
+
+std::vector<std::string> apply_gdn_defaults_cuda(bool linux_cuda) {
+    std::vector<std::string> set;
+    for (const auto& kv : gdn_default_env_cuda(linux_cuda)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;   // the user's setting wins, =0 included
+        set_default(kv);
+        set.push_back(kv.first);
+    }
+    return set;
+}
+
+std::vector<std::pair<std::string, std::string>> gdn_chunked_default_env(bool linux_host, bool all_gfx12) {
+    if (!linux_host || !all_gfx12) return {};
+    return {{"SUMOSERVE_GDN_CHUNKED", "1"}};
+}
+
+std::vector<std::string> apply_gdn_chunked_default(bool linux_host, bool all_gfx12) {
+    std::vector<std::string> set;
+    for (const auto& kv : gdn_chunked_default_env(linux_host, all_gfx12)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;   // the user's setting wins, =0 included
+        set_default(kv);
+        set.push_back(kv.first);
+    }
+    return set;
+}
+
+std::vector<std::pair<std::string, std::string>> launch_default_env(const char* gcn_arch, bool windows) {
+    std::vector<std::pair<std::string, std::string>> t;
+    const bool g12 = sumoserve::kernels::gfx_arch_is_gfx12(gcn_arch);   // #7915 / #7967: the same first-window stall on a Windows RX 9060 XT / 9070 XT
+    if (!windows || !(g12 || sumoserve::kernels::gfx_arch_is_gfx1151(gcn_arch))) return t;
+    const char* off = g12 ? std::getenv("SUMOSERVE_GFX12_DEFAULTS") : std::getenv("SUMOSERVE_GFX1151_DEFAULTS");
+    if (off != nullptr && off[0] == '0') return t;
+    t = {{"SUMOSERVE_VERIFY_ASYNC_LAUNCH", "1"}};
+    // #10781: gfx12 on Windows dies in amdhip64 (0xC0000005 in a runtime thread, or HIP 719) while prompt-lookup windows are in
+    // use; with --suffix-draft 0 (no lookup windows) the same load ran clean.  Off by default here, --suffix-draft N turns it on.
+    if (g12) t.push_back({"SUMOSERVE_SUFFIX_DRAFT", "0"});
+    return t;
+}
+
+std::vector<std::string> apply_arch_defaults(const char* gcn_arch, bool integrated, int batch_slots, bool mmq_built) {
+    std::vector<std::string> set;
+    // the community-made gfx1010 / gfx1030 changes (amd_community.hpp): one line, and only on those two cards
+    if (const std::string note = sumoserve::amd_community::startup_line(gcn_arch); !note.empty())
+        std::fprintf(stderr, "%s\n", note.c_str());
+    for (const auto& kv : arch_default_env(gcn_arch)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;   // the user's setting wins, whatever it is
+        set_default(kv);
+        set.push_back(kv.first);
+    }
+    {   // discrete RDNA3 (gfx1100 / gfx1101 / gfx1102, gfx11_extra.hpp); kept apart from the returned list like gfx12_extra.hpp
+#if defined(_WIN32)
+        const bool win11 = true;
+#else
+        const bool win11 = false;
+#endif
+        if (!integrated) {
+            std::vector<std::string> ex11;
+            for (const auto& kv : gfx11_discrete_exact_env(gcn_arch, win11)) {
+                if (std::getenv(kv.first.c_str()) != nullptr) continue;
+                set_default(kv);
+                ex11.push_back(kv.first);
+            }
+            if (!ex11.empty()) {
+                std::fprintf(stderr, "sumoserve: gfx11 (RDNA3): %zu exact speed switches on by default (SUMOSERVE_GFX11_DEFAULTS=0 turns them off; a switch you set is kept): ",
+                             ex11.size());
+                for (size_t i = 0; i < ex11.size(); ++i) {
+                    const char* nm = std::strncmp(ex11[i].c_str(), "SUMOSERVE_", 7) == 0 ? ex11[i].c_str() + 7 : ex11[i].c_str();
+                    std::fprintf(stderr, "%s%s", i ? " " : "", nm);
+                }
+                std::fprintf(stderr, "\n");
+            }
+            std::vector<std::string> wm11;
+            for (const auto& kv : gfx11_discrete_wmma_env(gcn_arch)) {
+                if (std::getenv(kv.first.c_str()) != nullptr) continue;
+                set_default(kv);
+                wm11.push_back(kv.first);
+            }
+            if (!wm11.empty()) {
+                std::fprintf(stderr, "sumoserve: gfx11 (RDNA3): %zu matrix-core prompt & MoE switches on by default (SUMOSERVE_GFX11_WMMA_DEFAULTS=0 or SUMOSERVE_GFX11_DEFAULTS=0 turns them off; NAME=0 turns one off): ",
+                             wm11.size());
+                for (size_t i = 0; i < wm11.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", wm11[i].c_str() + 7);
+                std::fprintf(stderr, "\n");
+            }
+            std::vector<std::string> sp11;
+            for (const auto& kv : gfx11_discrete_spec_env(gcn_arch)) {
+                if (std::getenv(kv.first.c_str()) != nullptr) continue;
+                set_default(kv);
+                sp11.push_back(kv.first);
+            }
+            if (!sp11.empty())
+                std::fprintf(stderr, "sumoserve: gfx11 (RDNA3): the cost-aware MTP window is on by default (the draft depth follows what a draft costs; "
+                                     "SUMOSERVE_SPEC_COST=0 or SUMOSERVE_GFX11_DEFAULTS=0 turns it off)\n");
+            std::vector<std::string> par11;
+            for (const auto& kv : gfx11_discrete_parallel_env(gcn_arch, batch_slots)) {
+                if (std::getenv(kv.first.c_str()) != nullptr) continue;
+                set_default(kv);
+                par11.push_back(kv.first);
+            }
+            if (!par11.empty()) {
+                std::fprintf(stderr, "sumoserve: gfx11 (RDNA3): exact parallel-request switches on for %d batch slots (SUMOSERVE_GFX11_DEFAULTS=0 turns them off; a switch you set is kept): ",
+                             batch_slots);
+                for (size_t i = 0; i < par11.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", par11[i].c_str() + 7);
+                std::fprintf(stderr, "\n");
+            }
+        }
+    }
+    {   // discrete RDNA2 (gfx1030 / gfx1031 / gfx1032, gfx103_extra.hpp); strictly separate from gfx11 / gfx12 / gfx1151
+#if defined(_WIN32)
+        const bool win103 = true;
+#else
+        const bool win103 = false;
+#endif
+        if (!integrated) {
+            std::vector<std::string> ex103;
+            for (const auto& kv : gfx103_discrete_exact_env(gcn_arch, win103)) {
+                if (std::getenv(kv.first.c_str()) != nullptr) continue;
+                set_default(kv);
+                ex103.push_back(kv.first);
+            }
+            if (!ex103.empty()) {
+                std::fprintf(stderr, "sumoserve: gfx103 (RDNA2): %zu exact speed switches on by default (SUMOSERVE_GFX103_DEFAULTS=0 turns them off; a switch you set is kept): ",
+                             ex103.size());
+                for (size_t i = 0; i < ex103.size(); ++i) {
+                    const char* nm = std::strncmp(ex103[i].c_str(), "SUMOSERVE_", 7) == 0 ? ex103[i].c_str() + 7 : ex103[i].c_str();
+                    std::fprintf(stderr, "%s%s", i ? " " : "", nm);
+                }
+                std::fprintf(stderr, "\n");
+            }
+            std::vector<std::string> f103;
+            for (const auto& kv : gfx103_discrete_fast_env(gcn_arch)) {
+                if (std::getenv(kv.first.c_str()) != nullptr) continue;
+                set_default(kv);
+                f103.push_back(kv.first);
+            }
+            if (!f103.empty()) {
+                std::fprintf(stderr, "sumoserve: gfx103 (RDNA2): %zu fast decode/HC switches on by default (SUMOSERVE_GFX103_FAST_DEFAULTS=0 or SUMOSERVE_GFX103_DEFAULTS=0 turns them off; NAME=0 turns one off): ",
+                             f103.size());
+                for (size_t i = 0; i < f103.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", f103[i].c_str() + 7);
+                std::fprintf(stderr, "\n");
+            }
+        }
+    }
+    {   // gfx12 extras kept apart from the table (gfx12_extra.hpp); not counted in the returned list
+        std::vector<std::string> extra;
+        for (const auto& kv : gfx12_exact_extra_env(gcn_arch)) {
+            if (std::getenv(kv.first.c_str()) != nullptr) continue;
+            set_default(kv);
+            extra.push_back(kv.first);
+        }
+        if (!extra.empty()) {
+            std::fprintf(stderr, "sumoserve: gfx12 (RDNA4): exact extra switches on by default (SUMOSERVE_GFX12_DEFAULTS=0 turns them off; a switch you set is kept): ");
+            for (size_t i = 0; i < extra.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", extra[i].c_str() + 7);
+            std::fprintf(stderr, "\n");
+        }
+    }
+    {   // gfx12 matrix-core prompt & MoE defaults (gfx12_extra.hpp): SumoServe's own native WMMA kernels (zero MMQ)
+        (void) mmq_built;
+        std::vector<std::string> wm12;
+        for (const auto& kv : gfx12_value_changing_env(gcn_arch)) {
+            if (std::getenv(kv.first.c_str()) != nullptr) continue;
+            set_default(kv);
+            wm12.push_back(kv.first);
+        }
+        if (!wm12.empty()) {
+            std::fprintf(stderr, "sumoserve: gfx12 (RDNA4): %zu matrix-core prompt & MoE switches on by default (SUMOSERVE_GFX12_WMMA_DEFAULTS=0 or SUMOSERVE_GFX12_DEFAULTS=0 turns them off; NAME=0 turns one off): ",
+                         wm12.size());
+            for (size_t i = 0; i < wm12.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", wm12[i].c_str() + 7);
+            std::fprintf(stderr, "\n");
+        }
+    }
+    if (sumoserve::kernels::gfx_arch_is_gfx12(gcn_arch) && std::getenv("SUMOSERVE_GDN_CHUNKED") == nullptr) {   // the length-gated chunked GDN scan (prefill/kernels.cu: gdn_chunked_auto)
+        const char* off12 = std::getenv("SUMOSERVE_GFX12_DEFAULTS");
+        if (!(off12 != nullptr && off12[0] == '0'))
+            std::fprintf(stderr, "sumoserve: RDNA4 (gfx12): prompt chunks of 30,000+ tokens use the chunked GDN scan (SUMOSERVE_GDN_CHUNKED=0 turns it off)\n");
+    }
+    if (!set.empty()) {
+        const bool g12 = sumoserve::kernels::gfx_arch_is_gfx12(gcn_arch);
+        std::fprintf(stderr, "sumoserve: %s: %zu exact speed switches on by default (%s=0 turns "
+                             "them off; a switch you set is kept): ",
+                     g12 ? "gfx12 (RDNA4)" : "gfx1151 (Strix Halo)", set.size(),
+                     g12 ? "SUMOSERVE_GFX12_DEFAULTS" : "SUMOSERVE_GFX1151_DEFAULTS");
+        for (size_t i = 0; i < set.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", set[i].c_str() + 7);
+        std::fprintf(stderr, "\n");
+    }
+    std::vector<std::string> igpu;
+    for (const auto& kv : igpu_default_env(gcn_arch, integrated)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;
+        set_default(kv);
+        igpu.push_back(kv.first);
+    }
+    if (!igpu.empty()) {
+        std::fprintf(stderr, "sumoserve: integrated GPU (%s): the matrix-core prompt set is on (1.6x to 2x faster prompts on a "
+                             "Radeon 780M, the answers differ in the last bits): ", gcn_arch);
+        for (size_t i = 0; i < igpu.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", igpu[i].c_str() + 7);
+        std::fprintf(stderr, ".  Turn one off with NAME=0 (for example SUMOSERVE_HC_UPMIX=0), all of them with SUMOSERVE_IGPU_PROMPT_SET=0");
+#if defined(_WIN32)
+        std::fprintf(stderr, ".  Not yet tested on Windows");
+#endif
+        std::fprintf(stderr, "\n");
+        set.insert(set.end(), igpu.begin(), igpu.end());
+    }
+    std::vector<std::string> par;
+#if defined(_WIN32)
+    const bool win_host = true;
+#else
+    const bool win_host = false;
+#endif
+    // Linux integrated gfx11 (gfx1103 / gfx1150 / gfx1151): the prompt experts on SumoServe's fused int8 kernels.  Silent: the prefill's own line
+    // ("prompt experts on the fused int8 kernels (SUMOSERVE_PF_FUSED=1 ...") is printed when the kernels are taken.  A value the user set is kept (=0 = MMQ).
+    if (igpu_fused_prompt_default(gcn_arch, integrated, win_host) && std::getenv("SUMOSERVE_PF_FUSED") == nullptr)
+        set_default({"SUMOSERVE_PF_FUSED", "1"});
+    for (const auto& kv : parallel_default_env(gcn_arch, win_host, batch_slots)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;
+        set_default(kv);
+        par.push_back(kv.first);
+    }
+    if (!par.empty()) {
+        std::fprintf(stderr, "sumoserve: gfx1151 (Strix Halo): the exact parallel-request switches are on for %d batch slots (SUMOSERVE_GFX1151_DEFAULTS=0 turns them off; a switch you set is kept): ", batch_slots);
+        for (size_t i = 0; i < par.size(); ++i) std::fprintf(stderr, "%s%s", i ? " " : "", par[i].c_str() + 7);
+        std::fprintf(stderr, "\n");
+        set.insert(set.end(), par.begin(), par.end());
+    }
+    std::vector<std::string> lau;
+    for (const auto& kv : launch_default_env(gcn_arch, win_host)) {
+        if (std::getenv(kv.first.c_str()) != nullptr) continue;
+        set_default(kv);
+        lau.push_back(kv.first);
+    }
+    if (!lau.empty()) {
+        const bool g12 = sumoserve::kernels::gfx_arch_is_gfx12(gcn_arch);
+        bool sfx_default = false;
+        for (const auto& k : lau) if (k == "SUMOSERVE_SUFFIX_DRAFT") sfx_default = true;
+        std::fprintf(stderr, "sumoserve: %s: the verify window's graph is launched from a helper thread (the main thread serves the doorbells meanwhile; %s=0 or SUMOSERVE_VERIFY_ASYNC_LAUNCH=0 turns it off)\n",
+                     g12 ? "gfx12 (RDNA4)" : "gfx1151 (Strix Halo)", g12 ? "SUMOSERVE_GFX12_DEFAULTS" : "SUMOSERVE_GFX1151_DEFAULTS");
+        if (sfx_default)
+            std::fprintf(stderr, "sumoserve: gfx12 (RDNA4) on Windows: prompt-lookup drafts are off by default (#10781: amdhip64 crash with lookup windows); --suffix-draft N turns them on, SUMOSERVE_SUFFIX_DRAFT=0/3 sets it, SUMOSERVE_GFX12_DEFAULTS=0 keeps the old default\n");
+        set.insert(set.end(), lau.begin(), lau.end());
+    }
+#if defined(__linux__)
+    if (integrated) {
+        if (std::FILE* osf = std::fopen("/proc/sys/kernel/osrelease", "r")) {
+            char osrel[256] = {0};
+            if (std::fgets(osrel, sizeof(osrel), osf) && wsl2_ryzen_apu_unsupported(gcn_arch, integrated, osrel)) {
+                std::fprintf(stderr, "sumoserve: WARNING: WSL2 on an integrated Ryzen APU (%s) is unsupported in ROCm 10.2 (#10097) "
+                                     "and may stall or reset KFD/dxgkrnl; run the native Windows HIP build instead\n",
+                             gcn_arch);
+            }
+            std::fclose(osf);
+        }
+    }
+#endif
+    return set;
+}
+
+}  // namespace sumoserve::core

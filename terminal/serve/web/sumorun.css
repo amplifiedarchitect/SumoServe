@@ -215,7 +215,7 @@
 /* the ⓘ drawn the same way inside a sentence (a font may lack the ⓘ glyph) */
 .sr-i--text{pointer-events:none;vertical-align:-3px;margin:0 2px}
 /* The model picker */
-.sr-model-head{margin:var(--st-s-5) 0 2px;font-size:var(--st-fs-base);font-weight:var(--st-fw-bold)}
+.sr-model-head{margin:var(--st-s-6) 0 2px;font-size:var(--st-fs-lg);font-weight:var(--st-fw-bold)}
 .sr-row.sr-model-pick{grid-template-columns:minmax(0,1fr)}
 .sr-model-line{display:flex;gap:var(--st-s-2);align-items:center}
 .sr-model-line .st-input{flex:1;min-width:0}
@@ -227,16 +227,17 @@
 .sr-models .sr-model-btn{height:28px;padding:0 10px}
 .sr-models td.sr-btn-cell{width:1%}
 .sr-models td.sr-btn-cell .sr-model-btn{width:100%}
-/* a family: a title band with room above it, its builds set in under it */
-.sr-models tr.sr-fam td{text-align:left;padding:10px 12px;border-top:18px solid var(--st-surface);border-bottom:0;background:var(--st-accent-tint);
-  background-clip:padding-box;box-shadow:inset 3px 0 0 var(--st-accent);white-space:normal}
-.sr-models tr.sr-fam b{font-size:var(--st-fs-lg);font-weight:var(--st-fw-bold)}
+/* a family: a heading with room above it and a line under it; only the loaded model's row has a fill */
+.sr-models tr.sr-fam th{padding:28px 0 8px;text-align:left;border-bottom:2px solid var(--st-line);white-space:normal;font-weight:var(--st-fw-regular)}
+.sr-models tr.sr-fam b{font-size:var(--st-fs-base);font-weight:var(--st-fw-bold);color:var(--st-ink)}
 .sr-models tr.sr-fam .muted{margin-left:10px;font-size:var(--st-fs-sm)}
-.sr-models tr.sr-build td:first-child{padding-left:20px}
+.sr-models tr.sr-build td:first-child{padding-left:12px}
+.sr-models tr.on .sr-now{color:var(--st-accent-ink);background:var(--st-accent);border-color:transparent}
 .sr-models .sr-tied{white-space:nowrap}
 .sr-models tr:has(+ .sr-fam) td{border-bottom:0}
-.sr-model-line optgroup{color:var(--st-accent-text)}
+.sr-model-line optgroup{color:var(--st-ink-muted)}
 .sr-model-line option{color:var(--st-ink)}
+.sr-model-line option[data-now]{color:var(--st-accent-text);font-weight:var(--st-fw-bold)}
 .sr-models tr.sr-dl td{text-align:left;padding-top:0;white-space:normal}
 .sr-models tr.sr-dl .st-progress{height:6px;margin-bottom:4px}
 /* the Benchmark tab (web/bench.js) */

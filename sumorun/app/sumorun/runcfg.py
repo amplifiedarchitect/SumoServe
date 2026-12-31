@@ -33,8 +33,8 @@ def _config(vals: dict, setup: dict) -> dict:
     # an older card (GTX 10 series, Volta) runs the CUDA 12 engine; the picture reader stays engine\\'s (CPU)
     kind = hardware.engine_for(hw)
     exe = components.engine(family.ID, family.INFO["engine"], kind)
-    if kind in ("cuda12", "sycl") and not exe.is_file():
-        raise RuntimeError(f"{family.INFO['title']} needs an {'NVIDIA RTX' if kind == 'sycl' else 'RTX'} 20-series or newer card in this version of SumoServe. "
+    if kind in ("cuda12", "sycl", "hip") and not exe.is_file():
+        raise RuntimeError(f"{family.INFO['title']} needs an {'NVIDIA RTX' if kind in ('sycl', 'hip') else 'RTX'} 20-series or newer card in this version of SumoServe. "
                            "Choose a Qwen4-35B-A3B build in Advanced settings.")
     run = family.launch(SimpleNamespace(
         vals=vals, hw=hw, files=files, prep=prep, ctx=int(vals["context_length"]), kv=compression.kv(vals["compression"], kind),
@@ -42,7 +42,7 @@ def _config(vals: dict, setup: dict) -> dict:
     cfg = {
         "exe": str(exe), "args": run["args"], "cwd": str(paths.SERVER_DIR), "tokenizer": run["tokenizer"],
         "model_name": run["model_name"], **run["config"],
-        "log": str(paths.LOGS / "engine.log"), "lib_dirs": [str(components.libraries(kind))],
+        "log": str(paths.LOGS / "engine.log"), "lib_dirs": [str(components.libraries(kind) / ("rocm/bin" if kind == "hip" and os.name == "nt" else "."))],
         # "off": no DFlash 2; the draft layer has its own keys (families/qwen4.py). Never "mtp": false, which removes every drafter
         "drafting": "off", **({"drafting": "dflash2", "draft_data_dir": str(drafter.HOME)}
                               if vals.get("drafting") == "dflash2" and not drafter.problem(setup) else {}),
@@ -52,7 +52,7 @@ def _config(vals: dict, setup: dict) -> dict:
         "api_monitor": bool(vals["api_monitor"]),
         "idle_unload_s": int(vals["idle_unload_min"]) * 60,
     }
-    if kind in ("metal", "sycl"):
+    if kind in ("metal", "sycl", "hip"):
         cfg["backend"] = kind
     if kind != "metal":
         cfg["env"] = {"SUMOSERVE_RAM_KEEP_GIB": f"{float(vals['ram_keep_gib']):g}"}

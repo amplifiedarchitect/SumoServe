@@ -35,7 +35,15 @@ class Features(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.exe = str(Path(self.dir.name) / "sumoserve-q4-lite")
-        Path(self.exe).write_bytes(b"x")
+        Path(self.exe).write_bytes(b"x --features x")
+
+    def test_an_engine_without_the_option_is_never_started(self):
+        Path(self.exe).write_bytes(b"x --version x")
+        with mock.patch("subprocess.run") as run:
+            self.assertIsNone(K.features(self.exe))
+            self.assertFalse(K.engine_reads_pictures(self.exe))
+            self.assertIsNone(K.probe(self.exe, ["--native", "C:/m/trunk40.gguf"]))
+        run.assert_not_called()
 
     def test_the_line_is_parsed(self):
         self.assertEqual(K.parse_features("model x\nfeatures vision=1 mtp=1 version=0.2.28\n"), {"vision": "1", "mtp": "1", "version": "0.2.28"})
@@ -80,7 +88,7 @@ class StartArguments(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.exe = str(Path(self.dir.name) / "sumoserve-q4-lite")
-        Path(self.exe).write_bytes(b"x")
+        Path(self.exe).write_bytes(b"x --features x")
 
     def args(self, rc, out="", cfg=None):
         with mock.patch("subprocess.run", return_value=done(rc, out)), mock.patch("builtins.print") as pr:
@@ -137,7 +145,7 @@ class ComponentReference(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.exe = str(Path(self.dir.name) / "sumoserve-q4-lite")
-        Path(self.exe).write_bytes(b"x")
+        Path(self.exe).write_bytes(b"x --features x")
 
     def test_the_function_that_resolves_a_reference_exists(self):
         from sumoserve_control import engine_component as ec

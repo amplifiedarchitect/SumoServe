@@ -30,6 +30,7 @@ class Engine(Protocol):
 class EngineDied(RuntimeError):
     """The engine process ended in the middle of a request (issue #27: on Linux, the out-of-memory killer)."""
     restarts = True        # the engine is gone, so the next request starts it again; False for an error raised while the engine is left running (#3961)
+    code = None            # the API error's `code`
 
 
 class EngineClosing(EngineDied):
@@ -37,6 +38,16 @@ class EngineClosing(EngineDied):
     that request on the close's STOP before it finished.  The request failed; it did not end by itself: never a
     successful reply with no tokens and finish "length".  Nothing restarts the engine for it."""
     restarts = False
+
+
+class EngineStopped(EngineDied):
+    """POST /stop ended this request, running or waiting. Not a crash; it never starts the engine again."""
+    restarts = False
+    code = "stopped"
+    STATUS = 499           # clients send a 409, 429 or 5xx again by themselves, and that would load the model
+
+    def __init__(self, message="Stopped. The next question loads the model again."):
+        super().__init__(message)
 
 
 def died_note(e: Exception) -> str:

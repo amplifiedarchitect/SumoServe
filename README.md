@@ -1,7 +1,7 @@
 # SumoServe
 
-SumoServe runs the AI model behind Sumo's assistant on your own computer: a PC with an NVIDIA or Intel Arc graphics card, or a Mac with an
-Apple chip (Intel and Mac: beta). Your chats are answered on your computer. SumoServe has no account and no tracking, and it sends
+SumoServe runs the AI model behind Sumo's assistant on your own computer: a PC with an NVIDIA, AMD Radeon or Intel Arc graphics card, or a Mac
+with an Apple chip (AMD, Intel and Mac: beta). Your chats are answered on your computer. SumoServe has no account and no tracking, and it sends
 nothing about you anywhere.
 
 Made by [Amplified Architect](https://amplifiedarchitect.com/sumo/serve).
@@ -53,6 +53,9 @@ Its page is at `http://127.0.0.1:8790` on the server. To open it from your own c
   one; on Windows the V100 needs [582.99](https://us.download.nvidia.com/tesla/582.99/582.99-data-center-tesla-desktop-win10-win11-64bit-dch-international.exe)
 - Intel Arc B-series cards work too (beta): B580, B570, B50, B60, B65 and B70, with Intel's newest graphics driver. On Linux that is
   `libze-intel-gpu1` and `intel-opencl-icd`, and your user in the `render` group. They run the Qwen4 models
+- AMD Radeon cards with at least 8 GB work too (beta): RX 6600 to 6950 XT, RX 7600 to 7900 and RX 9060 XT to 9070, with AMD's newest
+  graphics driver. On Linux the kernel's own driver is enough: install SumoServe, then `sudo apt install sumoserve-radeon`, with your user
+  in the `render` and `video` groups. They run the Qwen4 models
 - Mac: an Apple chip (M1 or newer) and macOS 15 or newer
 - at least 16 GB of memory
 - disk space for the model you select (the list in SumoServe shows each model's size)
@@ -74,8 +77,8 @@ on [the SumoServe page](https://amplifiedarchitect.com/sumo/serve) and in
 | One engine archive for your card, 0.5 to 0.6 GB | [SumoComponents](https://github.com/amplifiedarchitect/SumoComponents/releases), through `amplifiedarchitect.com/sumo/serve/download/` | its SHA-256, written into the setup: a file that doesn't match is refused |
 | The model's files | the model's page on Hugging Face | the SHA-256 of every file |
 
-There are three engine archives: one for NVIDIA cards from the RTX 20 and GTX 16 series on (CUDA 13), one for older NVIDIA
-cards (CUDA 12), and one for Intel Arc B-series cards. The setup selects the right one for your card.
+There are four engine archives: one for NVIDIA cards from the RTX 20 and GTX 16 series on (CUDA 13), one for older NVIDIA
+cards (CUDA 12), one for Intel Arc B-series cards, and one for AMD Radeon cards. The setup selects the right one for your card.
 
 **Archive contents:** each release's notes list every file in it, with its size, its SHA-256 and where it
 comes from. In short:
@@ -83,8 +86,9 @@ comes from. In short:
 - **NVIDIA's libraries** (cuBLAS, and for older cards the CUDA runtime): NVIDIA's own files, unchanged. The notes give
   the version and link to NVIDIA's own download, so you can compare the bytes yourself.
 - **Intel's libraries** (the runtime of Intel's compiler): Intel's own files, unchanged.
+- **AMD's libraries** (the HIP runtime, rocBLAS and hipBLASLt from AMD's ROCm): AMD's own files, unchanged.
 - **SumoServe's engine programs** (`sumoserve-engine*.exe`): built from this repository's [`engine/`](engine/) folder, and
-  [`engine-intel/`](engine-intel/) for Intel cards.
+  [`engine-intel/`](engine-intel/) for Intel cards and [`engine-amd/`](engine-amd/) for AMD cards.
 
 ## Network access
 
@@ -116,6 +120,7 @@ The engine and the setup are built on Windows; the staging and packing scripts r
 
 - the CUDA 13 toolkit, plus NVIDIA's CUDA 12.9 archives for the older-card engine
 - Intel's DPC++ compiler 2026.2 and `ocloc`, for the Intel engine (`engine_build.bat` names the packages)
+- AMD's ROCm 10.2 Python packages, for the AMD engine (`linux_root.sh` names them)
 - Visual Studio Build Tools 2026 with the C++ tools, plus the 14.44 (Visual Studio 2022) toolset for the CUDA 12 builds
 - CMake and Ninja
 - Python 3.12
@@ -126,7 +131,7 @@ The scripts expect the tools in `D:\sumo-serve-tools`. If your tools are in anot
 
 1. Build the engines: `sumorun\scripts\engine_build.bat configure`, then `engine_build.bat build`. Do both again with
    `cuda12`, `fn` and `fn12` as the second word (`engine_build.bat build cuda12`), then run `engine_build.bat vision`
-   and `engine_build.bat build intel`.
+   and `engine_build.bat build intel`. For AMD: `engine_build.bat configure amd`, then `engine_build.bat build amd`.
 2. Stage the app: `python3 sumorun/scripts/stage.py`
 3. Make the setup's pictures: `python3 sumorun/installer/make_art.py`
 4. Pack the engine archives: `python3 sumorun/scripts/engine_pack.py`
@@ -139,5 +144,5 @@ Your build won't match the released files byte for byte, because the compilers w
 
 SumoServe is **source-available, not open source.** Its own parts are under the PolyForm Shield License 1.0.0: you
 may use SumoServe for anything, at home or at work, but not to build a product that competes with it. The
-open-source code it is built on is under the MIT license. NVIDIA's libraries are under NVIDIA's CUDA license, Intel's under Intel's. The details are in
+open-source code it is built on is under the MIT license. NVIDIA's libraries are under NVIDIA's CUDA license, Intel's under Intel's, AMD's under AMD's. The details are in
 [`LICENSE.md`](LICENSE.md).

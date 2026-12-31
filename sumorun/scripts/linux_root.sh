@@ -4,7 +4,7 @@
 #   sumorun/scripts/linux_root.sh sumorun/scripts/build_posix.sh linux-x64 [step ...]
 #
 # SUMOSERVE_LINUX_TOOLS holds that Ubuntu and the compilers. They are fetched once, about 2 GB, and checked: NVIDIA's compilers (the
-# versions the Windows engines are built with), Intel's, cmake, ninja and uv. Needs curl, uv and python3; no administrator rights.
+# versions the Windows engines are built with), Intel's, AMD's, cmake, ninja and uv. Needs curl, unzip, uv and python3; no administrator rights.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 tools=$(realpath -m "${SUMOSERVE_LINUX_TOOLS:?a folder for the build tools}")
@@ -29,7 +29,7 @@ inside() {
     mount --bind "$repo" "$root/repo"
     mount --bind "$tools" "$root/tools"
     mount --bind /etc/resolv.conf "$root/etc/resolv.conf"
-    exec chroot "$root" /usr/bin/env -i HOME=/root LC_ALL=C.UTF-8 JOBS="${JOBS:-}" CUDA13=/tools/cuda13 CUDA12=/tools/cuda12 ONEAPI=/tools/oneapi UV_CACHE_DIR=/tools/uv-cache \
+    exec chroot "$root" /usr/bin/env -i HOME=/root LC_ALL=C.UTF-8 JOBS="${JOBS:-}" CUDA13=/tools/cuda13 CUDA12=/tools/cuda12 ONEAPI=/tools/oneapi ROCM=/tools/rocm UV_CACHE_DIR=/tools/uv-cache \
       UV_PYTHON_INSTALL_DIR=/tools/python PATH=/tools/bin:/usr/sbin:/usr/bin:/sbin:/bin \
       /bin/bash -c '\''cd /repo && exec "$@"'\'' build "$@"
   ' linux_root "$root" "$repo" "$tools" "$@"
@@ -95,6 +95,29 @@ exec "$at/ubuntu24/$lib/ld-linux-x86-64.so.2" --library-path "$at/ubuntu24/$lib:
 END
   chmod 755 "$tools/oneapi.part/ocloc/bin/ocloc"
   mv "$tools/oneapi.part" "$tools/oneapi"
+fi
+
+if [[ ! -d $tools/rocm ]]; then       # AMD's compiler and libraries, for the cards build_posix.sh's amd names
+  rocm=https://nightly.repo.amd.com/rocm/whl-next version=10.2.0a20260930
+  rm -rf "$tools/rocm.part" && mkdir "$tools/rocm.part"
+  while read -r part sum; do
+    unzip -qo "$(fetch "$rocm/rocm-sdk-${part//_/-}/rocm_sdk_$part-$version-py3-none-linux_x86_64.whl" "$sum")" -d "$tools/rocm.part"
+  done <<END
+core f3af86561f51e84a324afe0417402b160b97059c70d346c71d74820588cbf193
+devel a1cf77fc76210edc8979483485d718c4b029904204f62d2d05a42389eae111ce
+device_gfx1030 644c58eb9c62b8f5296ac025bb94433d2d7bb101e2fa2b2b47e94a40674f4527
+device_gfx1031 d18958b946f5bbc1e74d6be13ebeca3eaf2d1260f2c99b52ac76f5f40480431b
+device_gfx1032 b1191ab54765fd22786cd31b36e2761f140b9f49765220582bd6152d88bb2622
+device_gfx1100 5eff03ced7be63c6767d3c3d4657b812d3a79045aeea0db542f1ccc520300763
+device_gfx1101 901bd73b6609e6d9a5ce72165919328e09af25a602e450b3cc914a51ca06a130
+device_gfx1102 5ea6858ce300d605e747752610e9330adaa44d1e42282cec16dea67735ae2b26
+device_gfx1200 f2d1e01d5147ce3afa9471b1f6c8b14c12cbed55a07ca15566bf8f841a6c154d
+device_gfx1201 bb309587a87cc6f2f55f6ff9de02a5d5af2452260bd34b70ba92af2921ba83b0
+libraries 2ca077e917a06695294980598a7ae94a5340f776e354c20df7551048cd68eec4
+END
+  tar -xf "$tools/rocm.part/rocm_sdk_devel/_devel.tar" -C "$tools/rocm.part"
+  rm "$tools/rocm.part/rocm_sdk_devel/_devel.tar"
+  mv "$tools/rocm.part" "$tools/rocm"
 fi
 
 if [[ ! -x $tools/bin/ninja ]]; then

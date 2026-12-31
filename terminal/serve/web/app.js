@@ -300,6 +300,7 @@ window.addEventListener("resize", fitHeader);
 // Metrics stay "unloaded" until the engine is READY, so a turn or an image job on this page has to paint Loading itself.
 // modelOp covers the button's own POST, which returns before the next poll can agree.
 let modelOp = null;
+let stopping = false;                                    // the header's Stop waits for its answer
 let imageBusy = false;
 function pageBusy() { return busy != null || imageBusy; }
 // "generating an image" is the job a refresh can see. imageBusy is this page's POST before that phase is published. A chat
@@ -311,6 +312,7 @@ function imageLive(live) {
   return imageBusy;
 }
 const noModel = () => !!(window.SumoServe && SumoServe.noModel());      // SumoServe: runs without a model
+const isStopped = (error) => !!error && error.code === "stopped";      // the answer of a request that Stop ended
 function paintLive() { if (lastMetrics) render(lastMetrics); }
 function turnBlocksUnload(live) {
   const state = (live && live.state) || "";
@@ -339,6 +341,45 @@ function modelButton(live) {
   if (metricsBusy || pageBusy()) return setModelButton(unload, tr("model.stopFirst", "Stop the reply, then unload"), true);
   return setModelButton(unload, tr("model.unloadTitle", "Unload the model and free the GPU"), false);
 }
+// ------------------------------------------------------------------ Stop (POST /stop): ends every request and the engine, whatever it is doing
+let lastActive = false;
+function haltButton(live) {
+  const btn = $("halt-btn");
+  btn.disabled = stopping || noModel() || !((live && live.can_stop) || modelOp || pageBusy());
+  const state = (live && live.state) || "";
+  const active = stopping || !!modelOp || pageBusy() || state === "reading" || state === "generating" || !!(live && live.queued > 0) ||
+                 (state === "unloaded" && !!live.can_stop);                   // can_stop with no model yet: it loads
+  if (document.querySelector(".st-header").classList.toggle("st-header--active", active) !== lastActive) { lastActive = active; fitHeader(); }
+  btn.title = btn.disabled && !stopping ? tr("model.stopIdle", "Nothing is running") : tr("model.stopTitle", "Stop everything now and free the GPU and memory");
+}
+$("halt-btn").onclick = async () => {
+  if (stopping) return;
+  stopping = true;
+  paintLive();
+  haltButton({});
+  if (busy) { busy.cut = false; busy.controller.abort(); }
+  const failed = (text) => toast("error", tr("model.stopFailed", "Stop failed"), text);
+  try {
+    const r = await fetch("stop", {method: "POST", headers: headers(true), body: "{}"});
+    let body = {};
+    try { body = await r.json(); } catch (e) { /* the connection dropped */ }
+    if (r.ok) {
+      const live = Object.assign({}, lastMetrics && lastMetrics.live, {state: "unloaded", queued: 0, can_stop: false});
+      if (body.status === "stopped") live.stopped = true;
+      lastMetrics = Object.assign({}, lastMetrics, {live});
+      metricsHold = {state: "unloaded", after: metricsEpoch};
+      toast("success", tr("model.stopped", "Stopped"), tr("model.stoppedText", "GPU and memory are free. The next question loads the model."));
+    } else {
+      failed(r.status === 401 ? tr("toast.keyAbout2", "API key required: add it under About > Settings.") + " " + keyFrom()
+        : (body.error && body.error.message) || tr("toast.httpAnswer", "The server answered HTTP {code}.", {code: r.status}));
+    }
+  } catch (e) {
+    failed(tr("model.noAnswer", "The server is not responding."));
+  } finally {
+    stopping = false;
+    if (lastMetrics) render(lastMetrics); else haltButton({});
+  }
+};
 $("unload-btn").onclick = async () => {
   if (modelOp) return;
   const live = (lastMetrics && lastMetrics.live) || {};
@@ -385,7 +426,7 @@ $("unload-btn").onclick = async () => {
       if (r.ok && status === "loaded") {
         remember("idle");
         toast("success", tr("model.loaded", "Model loaded"), tr("model.gpuInUse", "The GPU is in use."));
-      } else {
+      } else if (!isStopped(body.error)) {
         toast("error", failTitle, msg);
       }
     } else if (status === "unloaded" || status === "not loaded") {
@@ -423,7 +464,9 @@ function render(m) {
   // the header pill. modelOp and a local load win over "N queued": with parallel requests, queued stays up through
   // ensure_loaded(), and metrics stay "unloaded" until the engine is READY. An image POST in that window is still a load.
   const localLoad = live.state === "unloaded" && (busy != null || imageBusy);
-  if (modelOp === "load") {
+  if (stopping) {
+    setPill("idle", tr("model.stopping", "Stopping…"));
+  } else if (modelOp === "load") {
     setPill("idle", tr("model.loading", "Loading…"));
   } else if (modelOp === "unload") {
     setPill("idle", tr("model.unloading", "Unloading…"));
@@ -439,12 +482,13 @@ function render(m) {
   } else if (noModel()) {
     setPill("idle", "No model");
   } else if (live.state === "unloaded") {
-    setPill("idle", tr("pill.unloaded", "Unloaded"));
+    setPill("idle", live.stopped ? tr("pill.stopped", "Stopped") : tr("pill.unloaded", "Unloaded"));
   } else {
     setPill("idle", tr("pill.idle", "Idle"));
   }
   modelButton(live);
-  if (!modelOp && !localLoad && live.queued > 0) setPill("queued", tr("pill.queued", "{n} queued", {n: live.queued}));
+  haltButton(live);
+  if (!stopping && !modelOp && !localLoad && live.queued > 0) setPill("queued", tr("pill.queued", "{n} queued", {n: live.queued}));
   if (window.SumoServe) SumoServe.metrics(m);                  // SumoServe: its own Monitor (web/sumorun.js)
   if (tab === "about") renderAbout(eng, hw, st);
 }
@@ -666,7 +710,7 @@ function renderMonitor(live, hw, st, eng, h, last, requests, totals, kept) {
     pct = live.max_tokens ? Math.min(100, (100 * live.generated) / live.max_tokens) : 0;
     detail = `${fmt(live.generated)} tokens · ${fmt(live.tok_s, 1)} tok/s`;
   } else if (live.state === "unloaded") {
-    label = "Unloaded";
+    label = live.stopped ? "Stopped" : "Unloaded";
     delete prog.dataset.tone;
     detail = "Select Load or send a message to reload the model.";
   } else if (last) {
@@ -1554,8 +1598,8 @@ async function generateReply(opts = {}) {
     const r = await fetch("v1/chat/completions", {method: "POST", headers: headers(true), body: JSON.stringify(body),
                                                    signal: controller.signal});
     if (!r.ok) {
-      let msg = `HTTP ${r.status}`;
-      try { msg = (await r.json()).error.message || msg; } catch (e) { /* not json */ }
+      let msg = `HTTP ${r.status}`, stopped = false;
+      try { const err = (await r.json()).error; stopped = isStopped(err); msg = err.message || msg; } catch (e) { /* not json */ }
       const user = opts.user;
       if (r.status === 400 && user?.images.length && messages.at(-2) === user &&
           typeof msg === "string" && msg.startsWith("the image could not be read")) {
@@ -1572,7 +1616,7 @@ async function generateReply(opts = {}) {
         return;
       }
       if (r.status === 401) msg = tr("toast.keyNeeded", "This server requires an API key. Add it under About > Settings.") + " " + keyFrom();
-      throw new Error(msg);
+      throw Object.assign(new Error(msg), {stopped});
     }
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
@@ -1589,7 +1633,7 @@ async function generateReply(opts = {}) {
         if (data === "[DONE]") { streamDone = true; continue; }
         let j;
         try { j = JSON.parse(data); } catch (e) { continue; }
-        if (j.error) throw new Error(j.error.message || tr("toast.engineError", "the engine reported an error"));
+        if (j.error) throw Object.assign(new Error(j.error.message || tr("toast.engineError", "the engine reported an error")), {stopped: isStopped(j.error)});
         if (j.usage) usage = j.usage;
         if (j.sumoserve_mcp) {
           onTool(m, j.sumoserve_mcp);
@@ -1616,7 +1660,7 @@ async function generateReply(opts = {}) {
       }
     }
   } catch (e) {
-    if (e.name === "AbortError") m.stopped = true;
+    if (e.name === "AbortError" || e.stopped) m.stopped = true;
     else { m.error = e.message || String(e); toast("error", tr("toast.requestFailed", "The request failed"), m.error, 6000); }
   }
   const cut = busy.cut;                                      // an interjection ended it: kept as written, marked interrupted

@@ -64,8 +64,18 @@ def parse_features(text: str) -> dict:
     return {}
 
 
+def _has_option(exe: str, option: str) -> bool:
+    """The option's name is in the program file: an engine that lacks it is not started only to refuse it."""
+    import mmap
+    try:
+        with open(exe, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return data.find(option.encode()) >= 0
+    except (OSError, ValueError):
+        return False
+
+
 def features(exe: str | None, cfg: dict | None = None, timeout: float = 15.0) -> dict | None:
-    """What the standalone engine says it can do: `exe --features` (no model, no card).  None when it cannot be asked: an engine older than the question exits 2 (unknown option) and a failure
+    """What the standalone engine says it can do: `exe --features` (no model, no card).  None when it cannot be asked: an engine without the option is not started, and a failure
     of any kind is the same answer, so the caller starts without the feature and never refuses a load.  Asked once per program file."""
     import subprocess
     if not exe or not Path(str(exe)).is_file():
@@ -77,6 +87,9 @@ def features(exe: str | None, cfg: dict | None = None, timeout: float = 15.0) ->
         return None
     if key in _FEATURES:
         return _FEATURES[key]
+    if not _has_option(str(exe), "--features"):
+        _FEATURES[key] = None
+        return None
     from sumoserve_control.childenv import quiet_crash_env
     env = quiet_crash_env(dict(os.environ))
     dirs = [d for d in ((cfg or {}).get("lib_dirs") or []) if Path(d).is_dir()]
@@ -132,8 +145,8 @@ def _model_of(args: list) -> str | None:
 
 
 def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float = 30.0) -> dict | None:
-    """What the engine says it can do: `exe --info <model file> --kv` (reads the file's header, no card, no load).  None when it cannot be asked: an older program, a failure.  Asked once
-    per program file and model."""
+    """What the engine says it can do: `exe --info <model file> --kv` (reads the file's header, no card, no load).  None when it cannot be asked: a program without the option
+    (it is not started), a failure.  Asked once per program file and model."""
     import subprocess
     model = _model_of(args)
     if not exe or not model or not Path(str(exe)).is_file():
@@ -145,6 +158,9 @@ def probe(exe: str | None, args: list, cfg: dict | None = None, timeout: float =
         return None
     if key in _PROBES:
         return _PROBES[key]
+    if not _has_option(str(exe), "--info"):
+        _PROBES[key] = None
+        return None
     from sumoserve_control.childenv import quiet_crash_env
     env = quiet_crash_env(dict(os.environ))
     dirs = [d for d in ((cfg or {}).get("lib_dirs") or []) if Path(d).is_dir()]
